@@ -43,7 +43,8 @@ public class Estudo extends ContentProvider {
 
   interface Progresso { void passo(String s); }
 
-  private static File zip(Context c) { return new File(c.getCacheDir(), "bluetooth-do-radio.zip"); }
+  /** Fica guardado no rádio até ao estudo seguinte. */
+  static File zip(Context c) { return new File(c.getFilesDir(), "bluetooth-do-radio.zip"); }
 
   /** Cria o ficheiro e devolve o resumo para o ecrã; null se não houver nenhuma app dessas. */
   static String fazer(Context c, Progresso ver) throws IOException {

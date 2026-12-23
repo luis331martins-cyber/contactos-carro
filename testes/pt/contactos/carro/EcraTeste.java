@@ -182,7 +182,7 @@ public class EcraTeste {
     String j = janela(); assertTrue(j, j.contains("ecrã: android.car.app.bt.Ecra") && j.contains("android.car.service.bt.IBtCall") && j.contains("NO_FIM_CALL") && j.contains("com.fabricante.bt.PEDIDO") && j.contains("android.car.bt.IBtPhoneX\n")); assertFalse(j, j.contains("telephony.PhoneX"));
     foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "estudo");
     while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
-    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick(); esperar();
     Intent e = Shadows.shadowOf(a).getNextStartedActivity().getParcelableExtra(Intent.EXTRA_INTENT); assertEquals(Intent.ACTION_SEND, e.getAction());
     Estudo p = Robolectric.setupContentProvider(Estudo.class, "pt.contactos.carro.estudo"); Set<String> n = new TreeSet<>();
     try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(p.openFile(e.getParcelableExtra(Intent.EXTRA_STREAM), "r")))) { for (java.util.zip.ZipEntry x; (x = z.getNextEntry()) != null; ) n.add(x.getName()); }
@@ -325,6 +325,10 @@ public class EcraTeste {
     new Favoritos(fp).trocar(new String[] {"Do rádio", "55"}); Conta.enviarFavoritos(x); assertFalse(fp.getBoolean("pendente", true));
     fp.edit().putString("favoritos", os2).commit(); Conta.atualizar(x); assertEquals("tirado também na conta", "Rui <b>\t96\n", fp.getString("favoritos", ""));
     long antes = Falsa.id; assertEquals(6, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
+    // o estudo do Bluetooth: em pedaços, e o segundo envio, mais curto, não deixa restos
+    File z = new File(x.getCacheDir(), "z.zip"); byte[] dz = new byte[2500]; new Random(7).nextBytes(dz); Conta.PEDACO = 1000; List<String> passos = new ArrayList<>();
+    java.nio.file.Files.write(z.toPath(), new byte[5500]); Conta.enviarEstudo(x, z, passos::add); assertEquals("[0%, 18%, 36%, 54%, 72%, 90%]", passos.toString());
+    java.nio.file.Files.write(z.toPath(), dz); Conta.enviarEstudo(x, z, passos::add); java.nio.file.Files.write(java.nio.file.Paths.get(System.getProperty("fotos"), "estudo.bin"), dz);
     c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
     tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 6, Falsa.raw.size());
     try { Conta.atualizar(x); fail(); } catch (Conta.Erro e) { assertEquals("FORA", e.codigo); }

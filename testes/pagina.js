@@ -64,6 +64,17 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);
   const o=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:Date.now()+'@x.pt',password:'segredo1',returnSecureToken:true})})).json();
   const r=await fetch(`http://127.0.0.1:8085/v1/projects/casa-martins-a983d/databases/(default)/documents/households/${cod}/files/contactos`,{headers:{Authorization:'Bearer '+o.idToken}});assert.equal(r.status,403);
+  // o ficheiro do estudo, enviado aos pedaços como faz o rádio
+  await sep('definicoes');assert(!await p.isVisible('#estudo'));
+  const base=k.destino.split('/files/')[0]+'/files/',H={'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},envio=async(id,f)=>assert.equal((await fetch(base+id,{method:'PATCH',headers:H,body:JSON.stringify({fields:{id:{stringValue:id},envio:{stringValue:'e1'},...f}})})).status,200);
+  const zip=Buffer.from(Array.from({length:700000},(_,i)=>i*31%251));
+  await envio('estudo-0',{dados:{bytesValue:zip.subarray(0,600000).toString('base64')}});await envio('estudo-1',{envio:{stringValue:'velho'},dados:{bytesValue:zip.subarray(600000).toString('base64')}});await envio('estudo',{partes:{integerValue:'2'},tamanho:{integerValue:'700000'}});
+  await p.click('#atualizar');await espera('Atualizado às');assert((await p.textContent('#einfo')).includes('0,7 MB'));if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i9.png',fullPage:true});
+  await p.click('#ebaixar');await espera('ficou a meio');await envio('estudo-1',{dados:{bytesValue:zip.subarray(600000).toString('base64')}});
+  await p.click('#ebaixar');await espera('Guardar em Ficheiros');await p.evaluate(()=>navigator.canShare=()=>false);
+  const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#ebaixar')]);assert.equal(dl.suggestedFilename(),'bluetooth-do-radio.zip');assert(fs.readFileSync(await dl.path()).equals(zip));
+  await p.click('#eapagar');await espera('Apagado da conta');assert(!await p.isVisible('#estudo'));assert.equal((await fetch(base+'estudo-1',{headers:H})).status,404);
+  await sep('contactos');
   // versão nova: o balão aparece, "Agora não" deixa o pontinho, e atualizar recarrega já com a nova
   await sep('definicoes');await p.click('#datualizar');await p.waitForFunction(()=>document.getElementById('versao').textContent.includes('mais recente'));assert(!await p.isVisible('#balao'));
   await p.evaluate(()=>navigator.serviceWorker.ready);publicada=String(+V+1);

@@ -857,7 +857,27 @@ public class Principal extends Activity {
         espera.dismiss();
         if (erro != null) { avisar("Não deu para estudar", "Tira uma fotografia a isto:\n" + erro); return; }
         if (s == null) { avisar("Nada para estudar", "Não encontrei nenhuma app de Bluetooth do fabricante neste rádio."); return; }
-        aumentar(new AlertDialog.Builder(this).setTitle("Bluetooth do rádio").setMessage(s).setPositiveButton("Partilhar ficheiro", (x, i) -> partilharEstudo()).setNegativeButton("Fechar", null).show());
+        aumentar(new AlertDialog.Builder(this).setTitle("Bluetooth do rádio").setMessage(s).setPositiveButton("Enviar para o iPhone", (x, i) -> enviarEstudo()).setNeutralButton("Partilhar", (x, i) -> partilharEstudo()).setNegativeButton("Fechar", null).show());
+      });
+    }).start();
+  }
+
+  private void enviarEstudo() {
+    if (Conta.quem(this) == null) { avisar("Falta entrar na conta", "No separador iPhone, toca em Entrar na conta. Depois estuda outra vez o Bluetooth."); return; }
+    final AlertDialog espera = new AlertDialog.Builder(this).setTitle("A enviar para o iPhone…").setMessage("0%\nDeixa o Alô aberto até acabar.").setCancelable(false).show();
+    aumentar(espera);
+    final Context c = getApplicationContext();
+    new Thread(() -> {
+      String e = null;
+      try { Conta.enviarEstudo(c, Estudo.zip(c), p -> runOnUiThread(() -> espera.setMessage(p + "\nDeixa o Alô aberto até acabar."))); }
+      catch (Conta.Erro x) { e = Conta.explicar(x); }
+      catch (Throwable x) { e = "Tira uma fotografia a isto:\n" + x; }
+      final String erro = e;
+      runOnUiThread(() -> {
+        if (isFinishing() || isDestroyed()) return;
+        espera.dismiss();
+        if (erro == null) { avisar("Enviado", "No iPhone, abre o Alô › Definições › Ficheiro do rádio e toca em Descarregar."); return; }
+        aumentar(new AlertDialog.Builder(this).setTitle("Não deu para enviar").setMessage(erro).setPositiveButton("Tentar outra vez", (x, i) -> enviarEstudo()).setNegativeButton("Fechar", null).show());
       });
     }).start();
   }

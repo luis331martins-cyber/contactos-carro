@@ -2,7 +2,11 @@ package pt.contactos.carro;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Base64;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -17,7 +21,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A conta do Norteo: vai lá buscar os contactos que o iPhone enviou (households/RUMO…/files/contactos). Só grava os favoritos. */
+/** A conta do Norteo: vai lá buscar os contactos que o iPhone enviou (households/RUMO…/files/contactos). Só grava os favoritos e o estudo do Bluetooth. */
 final class Conta {
   static final class Erro extends Exception {
     final String codigo;
@@ -110,6 +114,58 @@ final class Conta {
     if (!fica.equals(la)) try { gravarFavoritos(c, fica, bilhete, codigo); } catch (Erro e) { /* continuam pendentes */ }
   }
 
+  static int PEDACO = 600000; // um documento do Firestore não passa de 1 MB
+  private static final int MAXIMO = 60000000;
+
+  /**
+   * Põe o ficheiro do estudo na conta, para se descarregar no iPhone: files/estudo-0, estudo-1… e, só no fim, files/estudo.
+   * Cada envio tem um número, para o iPhone nunca juntar pedaços de envios diferentes.
+   */
+  static void enviarEstudo(Context c, File f, Estudo.Progresso ver) throws Erro {
+    String renovar = notas(c).getString("renovar", null), codigo = notas(c).getString("codigo", null);
+    if (renovar == null || codigo == null) throw new Erro("FORA", 0);
+    if (f.length() > MAXIMO) throw new Erro("GRANDE", 0);
+    try (DataInputStream i = new DataInputStream(new FileInputStream(f))) {
+      JSONObject j = pedir(token + "/v1/token?key=" + CHAVE, null, "application/x-www-form-urlencoded", "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(renovar, "UTF-8"));
+      notas(c).edit().putString("renovar", j.getString("refresh_token")).apply();
+      String bilhete = j.getString("id_token"), envio = String.valueOf(System.currentTimeMillis()), onde = "households/" + codigo + "/files/";
+      int antigos = 0;
+      try { antigos = pedir(dados + RAIZ + onde + "estudo", bilhete, null, null).getJSONObject("fields").getJSONObject("partes").getInt("integerValue"); }
+      catch (Erro e) { if (e.estado != 404) throw e; }
+      long falta = f.length(), total = falta;
+      int n = 0;
+      for (; falta > 0; n++) {
+        ver.passo((total - falta) * 100 / total + "%");
+        byte[] b = new byte[(int) Math.min(PEDACO, falta)];
+        i.readFully(b);
+        falta -= b.length;
+        gravar(bilhete, onde, "estudo-" + n, new JSONObject().put("envio", texto(envio)).put("dados", new JSONObject().put("bytesValue", Base64.encodeToString(b, Base64.NO_WRAP))));
+      }
+      gravar(bilhete, onde, "estudo", new JSONObject().put("envio", texto(envio)).put("partes", new JSONObject().put("integerValue", String.valueOf(n))).put("tamanho", new JSONObject().put("integerValue", String.valueOf(total))));
+      if (antigos > n) {
+        JSONArray w = new JSONArray();
+        for (int k = n; k < antigos; k++) w.put(new JSONObject().put("delete", RAIZ.substring(4) + onde + "estudo-" + k));
+        try { escrever(bilhete, w); } catch (Erro e) { /* só ocupam espaço */ }
+      }
+    } catch (IOException | JSONException e) { throw new Erro("RESPOSTA", 0); }
+  }
+
+  private static JSONObject texto(String s) throws JSONException { return new JSONObject().put("stringValue", s); }
+
+  /** No carro a rede falha muito: tenta três vezes cada pedaço. */
+  private static void gravar(String bilhete, String onde, String id, JSONObject campos) throws Erro, JSONException {
+    JSONArray w = new JSONArray().put(new JSONObject().put("update", new JSONObject().put("name", RAIZ.substring(4) + onde + id).put("fields", campos.put("id", texto(id)))));
+    for (int vez = 1; ; vez++) {
+      try { escrever(bilhete, w); return; }
+      catch (Erro e) { if (vez == 3 || e.estado != 0 && e.estado < 500) throw e; }
+      try { Thread.sleep(2000 * vez); } catch (InterruptedException e) { throw new Erro("REDE", 0); }
+    }
+  }
+
+  private static void escrever(String bilhete, JSONArray w) throws Erro, JSONException {
+    pedir(dados + RAIZ.substring(0, RAIZ.length() - 1) + ":commit", bilhete, "application/json", new JSONObject().put("writes", w).toString());
+  }
+
   private static String paraLinhas(String json) throws JSONException {
     JSONArray a = new JSONArray(json);
     StringBuilder s = new StringBuilder();
@@ -124,7 +180,7 @@ final class Conta {
     JSONObject escrita = new JSONObject()
         .put("update", new JSONObject().put("name", RAIZ.substring(4) + "households/" + codigo + "/files/contactos").put("fields", new JSONObject().put("favoritos", new JSONObject().put("stringValue", a.toString()))))
         .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("favoritos"))).put("currentDocument", new JSONObject().put("exists", true));
-    pedir(dados + RAIZ.substring(0, RAIZ.length() - 1) + ":commit", bilhete, "application/json", new JSONObject().put("writes", new JSONArray().put(escrita)).toString());
+    escrever(bilhete, new JSONArray().put(escrita));
     if (linhas.equals(locais(c).getString("favoritos", ""))) locais(c).edit().putBoolean("pendente", false).commit();
   }
 
@@ -177,6 +233,7 @@ final class Conta {
       case "CASA": return "Essa conta é da app Casa Martins. Usa a do Norteo.";
       case "SEM_ESPACO": return "Entra primeiro com esta conta no iPhone e envia de lá os contactos.";
       case "REDE": return "O rádio está sem internet. Tenta outra vez quando tiver rede.";
+      case "GRANDE": return "O ficheiro é grande demais para enviar pela conta.";
       case "GRAVAR": return "Os contactos chegaram, mas o rádio não os deixou gravar.";
       case "FORA": case "TOKEN_EXPIRED": case "INVALID_REFRESH_TOKEN": case "USER_DISABLED": case "USER_NOT_FOUND": return "A sessão acabou. Termina a sessão e entra outra vez.";
       default: return "Não deu (" + e.codigo + "). Tenta outra vez.";

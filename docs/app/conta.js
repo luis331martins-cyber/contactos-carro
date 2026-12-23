@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js?v=5";
+import {juntar} from "./juntar.js?v=6";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -67,6 +67,25 @@ export async function enviar(lista){
 export async function favoritos(mudar){
   const d=await doc(`households/${s.codigo}/files/contactos?mask.fieldPaths=favoritos`);
   return por(`households/${s.codigo}/files/contactos?updateMask.fieldPaths=favoritos&currentDocument.exists=true`,{favoritos:t(JSON.stringify(mudar(osFavoritos(d.fields))))});
+}
+/* O estudo do Bluetooth que o rádio enviou, em pedaços: files/estudo diz quantos são, files/estudo-0… trazem os dados. */
+export async function estudo(){
+  try{const d=await doc(`households/${s.codigo}/files/estudo`),f=d.fields;return {envio:f.envio.stringValue,partes:+f.partes.integerValue,tamanho:+f.tamanho.integerValue,quando:new Date(d.updateTime)}}
+  catch(e){if(e.estado===404)return null;throw e}
+}
+export async function descarregar(e,ver){
+  const l=[];let n=0;
+  for(let i=0;i<e.partes;i++){
+    ver(Math.round(i*100/e.partes));
+    const f=(await doc(`households/${s.codigo}/files/estudo-${i}`)).fields;if(f.envio.stringValue!==e.envio)throw new Error("MEIO");
+    const b=Uint8Array.from(atob(f.dados.bytesValue),x=>x.charCodeAt(0));l.push(b);n+=b.length;
+  }
+  if(n!==e.tamanho)throw new Error("MEIO");
+  return new File(l,"bluetooth-do-radio.zip",{type:"application/zip"});
+}
+export async function apagarEstudo(e){
+  await doc(`households/${s.codigo}/files/estudo`,{method:"DELETE"});
+  for(let i=0;i<e.partes;i++)await doc(`households/${s.codigo}/files/estudo-${i}`,{method:"DELETE"});
 }
 /* esvazia em vez de apagar o documento, para o atalho continuar a poder gravar */
 export async function apagar(){await enviar([]);await favoritos(()=>[])}

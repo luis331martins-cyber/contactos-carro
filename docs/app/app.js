@@ -1,7 +1,7 @@
-import * as conta from "./conta.js?v=5";
-import {vcard} from "./vcard.js?v=5";
+import * as conta from "./conta.js?v=6";
+import {vcard} from "./vcard.js?v=6";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
-const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet."};
+const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
 let lista=[], favs=[], apagarJa=0;
 function falhou(e){if(FORA.includes(e.message)){conta.sair();ecra("contactos");avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
@@ -52,7 +52,7 @@ function ecra(p=pagina){
   document.querySelectorAll("[data-pagina]").forEach(b=>b.dataset.pagina===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("atualizar").hidden=!d||p==="teclado";$("titulo").textContent=d?PAGINAS[p]:"Alô";
 }
-const ir=p=>{avisar("");ecra(p);scrollTo(0,0)};
+const ir=p=>{avisar("");ecra(p);scrollTo(0,0);if(p==="definicoes")verEstudo()};
 document.querySelectorAll("[data-pagina]").forEach(b=>b.onclick=()=>ir(b.dataset.pagina));
 function marcar(m){marcado=m.slice(0,40);$("marcado").textContent=marcado?"\u200e"+marcado:"";marcado?$("ligar").href="tel:"+encodeURIComponent(marcado):$("ligar").removeAttribute("href")}
 document.querySelectorAll("[data-t]").forEach(b=>{
@@ -60,7 +60,7 @@ document.querySelectorAll("[data-t]").forEach(b=>{
   if(b.dataset.t==="0"){b.onpointerdown=()=>{feito=false;longo=setTimeout(()=>{feito=true;marcar(marcado+"+")},500)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(longo);b.oncontextmenu=e=>e.preventDefault()}
   b.onclick=()=>{if(feito){feito=false;return}marcar(marcado+b.dataset.t)}});
 $("apaga").onclick=()=>marcar(marcado.slice(0,-1));
-$("atualizar").onclick=async()=>{$("atualizar").classList.add("roda");await ocupar(async()=>{await abrir();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");$("atualizar").classList.remove("roda")};
+$("atualizar").onclick=async()=>{$("atualizar").classList.add("roda");await ocupar(async()=>{await abrir();await verEstudo();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");$("atualizar").classList.remove("roda")};
 $("primeiro").onclick=()=>{ir("definicoes");$("ficheiro").open=true};
 async function abrir(primeira){ecra();if(!conta.quem())return;await fila;const r=await conta.ler();if(!r)await conta.enviar([]);
   // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
@@ -80,12 +80,27 @@ document.querySelectorAll("[data-copia]").forEach(b=>b.onclick=async()=>{
   catch(e){avisar("O iPhone não deixou copiar. Tenta outra vez.")}});
 $("ver").onclick=()=>ocupar(async()=>{await abrir();ir("contactos")},"A ver…");
 $("procura").oninput=desenhar;
-$("sair").onclick=()=>{conta.sair();lista=[];favs=[];marcar("");mostrar();ecra("contactos");avisar("Sessão terminada. Os contactos continuam na conta.")};
+$("sair").onclick=()=>{conta.sair();lista=[];favs=[];est=fich=null;$("estudo").hidden=$("eapagar").hidden=true;marcar("");mostrar();ecra("contactos");avisar("Sessão terminada. Os contactos continuam na conta.")};
 $("apagar").onclick=()=>{
   if(Date.now()-apagarJa>6000){apagarJa=Date.now();$("apagar").textContent="Toca outra vez para apagar";setTimeout(()=>$("apagar").textContent="Apagar os contactos da conta",6000);return}
   ocupar(async()=>{await conta.apagar();lista=[];favs=[];mostrar();avisar("Apagados da conta. No rádio e no iPhone não mudou nada.")},"A apagar…")};
+/* ---------- ficheiro do estudo do Bluetooth, vindo do rádio ---------- */
+let est=null,fich=null;
+async function verEstudo(){
+  let e=null;if(conta.quem())try{e=await conta.estudo()}catch(x){return}
+  if(e?.envio!==est?.envio)fich=null;
+  est=e;$("estudo").hidden=$("eapagar").hidden=!e;$("ebaixar").textContent=fich?"Guardar":"Descarregar";
+  if(e)$("einfo").textContent=`${e.quando.toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})} · ${(e.tamanho/1e6).toLocaleString("pt-PT",{maximumFractionDigits:1})} MB`;
+}
+/* dois toques: o iPhone só abre a partilha logo a seguir a um toque, e a descarga demora */
+$("ebaixar").onclick=async()=>{
+  if(!fich)return ocupar(async()=>{fich=await conta.descarregar(est,p=>avisar(`A descarregar… ${p}%`));$("ebaixar").textContent="Guardar";avisar("Já está no iPhone. Toca em Guardar e escolhe Guardar em Ficheiros.")},"A descarregar…");
+  if(navigator.canShare?.({files:[fich]}))try{await navigator.share({files:[fich]});return}catch(e){if(e.name==="AbortError")return}
+  const a=novo("a");a.href=URL.createObjectURL(fich);a.download=fich.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
+};
+$("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v5", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v6", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);
