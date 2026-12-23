@@ -84,6 +84,12 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   const numeros=await p.evaluate(async()=>(await (await import('./conta.js')).ler()).lista.flatMap(c=>c[1].map(x=>x[0])));
   await atalho(numeros.slice(0,5).join('\n')+'\n@@Novo Amigo\n915 000 000');assert.deepEqual(await ver(),cheia,'lista incompleta');
   await atalho(numeros.filter(x=>x!=='918 000 000').join('\n')+'\n@@Novo Amigo\n915 000 000');assert.deepEqual(await ver(),cheia.filter(x=>!x.startsWith('Já Fui')));assert.deepEqual(await gravado(),[['Rui <b>','96']]);
+  // sozinho, sem tocar em nada: um contacto novo aparece e um apagado sai
+  const envia=async t=>assert.equal((await fetch(k.destino,{method:'PATCH',headers:CT,body:JSON.stringify({fields:{texto:{stringValue:t}}})})).status,200);
+  const ficam=numeros.filter(x=>x!=='918 000 000'),tem=(x,s)=>p.waitForFunction(([x,s])=>document.getElementById('lista').textContent.includes(x)===s,[x,s],{timeout:12000});
+  let t0=Date.now();await envia([...ficam,'917 111 222'].join('\n')+'\n@@Sozinho Chegou\n917 111 222');await tem('Sozinho Chegou',true);console.log('chegou sozinho em',Date.now()-t0,'ms');
+  t0=Date.now();await envia(ficam.join('\n')+'\n@@Novo Amigo\n915 000 000');await tem('Sozinho Chegou',false);console.log('saiu sozinho em',Date.now()-t0,'ms');
+  assert.deepEqual(await ver(),cheia.filter(x=>!x.startsWith('Já Fui')));assert.deepEqual(await gravado(),[['Rui <b>','96']]);
   await p.evaluate(async()=>{const c=await import('./conta.js');await c.enviar((await c.ler()).lista.filter(y=>!y[0].startsWith('Muitos')))});await p.click('#atualizar');await p.waitForTimeout(300);await espera('Atualizado às');
   // outra conta não consegue ler os contactos desta
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);

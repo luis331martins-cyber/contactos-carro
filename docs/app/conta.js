@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js?v=9";
+import {juntar} from "./juntar.js?v=10";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -57,9 +57,11 @@ const osFavoritos=f=>f?.favoritos?JSON.parse(f.favoritos.stringValue):[]; // [[n
 export async function ler(){
   try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields,base=f.contactos?JSON.parse(f.contactos.stringValue):[];
     const lista=(f.texto?juntar(base,doTexto(f.texto.stringValue),osTodos(f.texto.stringValue)):base).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
-    return {lista,favoritos:osFavoritos(f),mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime)}}
+    return {lista,favoritos:osFavoritos(f),mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime),marca:d.updateTime}}
   catch(e){if(e.estado===404)return null;throw e}
 }
+/* muda sempre que alguém grava; é um pedido pequeno, sem a lista */
+export const marca=async()=>(await doc(`households/${s.codigo}/files/contactos?mask.fieldPaths=id`)).updateTime;
 export async function enviar(lista){
   const x=JSON.stringify(lista);if(new Blob([x]).size>900000)throw new Error("GRANDE");
   // a máscara limpa o texto do atalho, já junto à lista, e não toca nos favoritos
