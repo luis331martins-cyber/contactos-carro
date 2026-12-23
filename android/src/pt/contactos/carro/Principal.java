@@ -7,6 +7,8 @@ import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -55,6 +57,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.text.Normalizer;
+import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -389,6 +392,7 @@ public class Principal extends Activity {
     sair = linha(f, "Terminar sessão", v -> terminar());
     sair.setTextColor(0xffff453a);
     LinearLayout g = grupo(l);
+    linha(g, "App que faz a chamada", v -> escolherAppDeChamadas());
     linha(g, "Diagnóstico", v -> diagnostico());
     receber = linha(g, "Receber por Wi-Fi", v -> abrirRecebedor());
     ler = linha(g, "Ler do iPhone por Bluetooth", v -> escolherTelemovel());
@@ -565,18 +569,69 @@ public class Principal extends Activity {
         && checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
   }
 
-  /** Telefones que o Android do rádio sabe usar; o iPhone ligado por Bluetooth aparece aqui nos rádios que o permitem. */
   private List<PhoneAccountHandle> telefones() {
     TelecomManager t = Build.VERSION.SDK_INT < 23 ? null : (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
     List<PhoneAccountHandle> l = t == null || !podeLigar() ? null : t.getCallCapablePhoneAccounts();
     return l == null ? Collections.<PhoneAccountHandle>emptyList() : l;
   }
 
-  /** Liga logo se o Android tiver por onde; senão abre o telefone do rádio com o número escrito. */
+  /** O iPhone, nos rádios que o mostram ao Android. O cartão do próprio rádio também é um telefone, mas ligava com outro número. */
+  private PhoneAccountHandle iphone() {
+    for (PhoneAccountHandle h : telefones()) if (h.getComponentName().flattenToString().matches("(?i).*(bluetooth|hfp|headset).*")) return h;
+    return null;
+  }
+
+  private static final String NOME_DE_TELEFONE = "(?i).*(bluetooth|btphone|dialer|phone|telecom|[._]bt).*";
+
+  /** Pacote e o que faz com um número: DIAL ou CALL recebem-no; "" só abre. */
+  private Map<String, String> appsDeTelefone() {
+    PackageManager p = getPackageManager();
+    Map<String, String> m = new LinkedHashMap<>();
+    for (String a : new String[] {Intent.ACTION_DIAL, Intent.ACTION_CALL})
+      for (ResolveInfo r : p.queryIntentActivities(new Intent(a, Uri.parse("tel:123")), 0))
+        if (r.activityInfo.exported && !m.containsKey(r.activityInfo.packageName) && !"com.android.server.telecom".equals(r.activityInfo.packageName)) m.put(r.activityInfo.packageName, a);
+    for (PackageInfo i : p.getInstalledPackages(0))
+      if (i.packageName.matches(NOME_DE_TELEFONE) && !m.containsKey(i.packageName) && p.getLaunchIntentForPackage(i.packageName) != null) m.put(i.packageName, "");
+    return m;
+  }
+
+  private String nomeDaApp(String pacote) {
+    try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pacote, 0)).toString(); }
+    catch (PackageManager.NameNotFoundException e) { return pacote; }
+  }
+
+  private void escolherAppDeChamadas() {
+    final Map<String, String> m = appsDeTelefone();
+    final List<String> pacotes = new ArrayList<>(m.keySet()), nomes = new ArrayList<>();
+    pacotes.add(0, "");
+    nomes.add("Automático");
+    for (String p : pacotes.subList(1, pacotes.size())) nomes.add(nomeDaApp(p) + (m.get(p).isEmpty() ? " (abre, com o número copiado)" : "") + "\n" + p);
+    AlertDialog d = new AlertDialog.Builder(this).setTitle("App que faz a chamada")
+        .setSingleChoiceItems(nomes.toArray(new String[0]), pacotes.indexOf(Leitura.notas(this).getString("app_chamadas", "")), (x, i) -> {
+          Leitura.notas(this).edit().putString("app_chamadas", pacotes.get(i)).apply();
+          x.dismiss();
+          Toast.makeText(this, "As chamadas passam por: " + nomes.get(i).split("\n")[0], Toast.LENGTH_LONG).show();
+        }).setNegativeButton("Cancelar", null).show();
+    aumentar(d);
+  }
+
+  /** Pela app escolhida; senão, liga logo se o iPhone for um telefone do Android; senão, abre o telefone do rádio com o número escrito. */
   private void ligar(String numero) {
     Uri tel = Uri.fromParts("tel", numero, null);
-    try { if (!telefones().isEmpty()) { startActivity(new Intent(Intent.ACTION_CALL, tel)); return; } }
-    catch (RuntimeException e) { /* tenta a outra maneira */ }
+    String app = Leitura.notas(this).getString("app_chamadas", "");
+    if (!app.isEmpty()) try {
+      String modo = appsDeTelefone().get(app);
+      if (modo != null && !modo.isEmpty()) { startActivity(new Intent(modo, tel).setPackage(app)); return; }
+      if (modo != null) {
+        ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("número", numero));
+        startActivity(getPackageManager().getLaunchIntentForPackage(app));
+        return;
+      }
+    } catch (RuntimeException e) { /* a app saiu ou não deixa; segue o caminho normal */ }
+    try {
+      PhoneAccountHandle h = iphone();
+      if (h != null) { startActivity(new Intent(Intent.ACTION_CALL, tel).putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, h)); return; }
+    } catch (RuntimeException e) { /* tenta a outra maneira */ }
     try { startActivity(new Intent(Intent.ACTION_DIAL, tel)); }
     catch (RuntimeException e) { Toast.makeText(this, "O telefone deste rádio não aceita chamadas pedidas por outras apps.", Toast.LENGTH_LONG).show(); }
   }
@@ -726,13 +781,12 @@ public class Principal extends Activity {
     try {
       if (!podeLigar()) s.append("Falta a autorização para o telefone.\n");
       List<PhoneAccountHandle> t = telefones();
-      s.append(t.isEmpty() ? "Ligação direta: não disponível\n" : "Ligação direta: sim\n");
-      for (PhoneAccountHandle h : t) s.append("  por ").append(h.getComponentName().flattenToShortString()).append("\n");
-      List<ResolveInfo> r = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:")), 0);
-      if (r.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
-      for (ResolveInfo x : r) s.append("Aceita marcar: ").append(x.activityInfo.packageName).append("\n");
-      for (PackageInfo p : getPackageManager().getInstalledPackages(0))
-        if (p.packageName.matches("(?i).*(bluetooth|btphone|dialer|phone|telecom|[._]bt).*")) s.append("App: ").append(p.packageName).append("\n");
+      s.append(iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
+      for (PhoneAccountHandle h : t) s.append("  linha: ").append(h.getComponentName().flattenToShortString()).append("\n");
+      Map<String, String> m = appsDeTelefone();
+      if (m.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
+      for (Map.Entry<String, String> e : m.entrySet()) s.append(nomeDaApp(e.getKey())).append(" (").append(e.getKey()).append("): ").append(e.getValue().isEmpty() ? "só abre" : "aceita números").append("\n");
+      for (PackageInfo p : getPackageManager().getInstalledPackages(0)) if (p.packageName.matches(NOME_DE_TELEFONE) && !m.containsKey(p.packageName)) s.append("Outra: ").append(p.packageName).append("\n");
     } catch (RuntimeException e) { s.append("Erro ao ver as chamadas: ").append(e.getClass().getSimpleName()).append("\n"); }
     return s.append("\nREDE\n").append(enderecos().isEmpty() ? "Sem rede local" : TextUtils.join(", ", enderecos())).toString();
   }

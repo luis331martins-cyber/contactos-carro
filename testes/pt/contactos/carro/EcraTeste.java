@@ -115,15 +115,49 @@ public class EcraTeste {
     Intent i = Shadows.shadowOf(a).getNextStartedActivity(); assertEquals(Intent.ACTION_DIAL, i.getAction()); assertEquals("tel", i.getData().getScheme());
     assertTrue(a.relatorio(), a.relatorio().contains("Falta a autorização para o telefone"));
     Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.CALL_PHONE", "android.permission.READ_PHONE_STATE");
-    assertTrue(a.relatorio(), a.relatorio().contains("Ligação direta: não"));
+    assertTrue(a.relatorio(), a.relatorio().contains("pelo iPhone: não"));
     android.telecom.TelecomManager t = (android.telecom.TelecomManager) a.getSystemService(Context.TELECOM_SERVICE);
+    // o cartão do próprio rádio não serve: ligava com outro número
+    android.telecom.PhoneAccountHandle sim = new android.telecom.PhoneAccountHandle(new ComponentName("com.android.phone", "x.Telephony"), "sim");
+    t.registerPhoneAccount(android.telecom.PhoneAccount.builder(sim, "SIM").setCapabilities(android.telecom.PhoneAccount.CAPABILITY_CALL_PROVIDER).build()); Shadows.shadowOf(t).enablePhoneAccount(sim, true);
+    assertTrue(a.relatorio(), a.relatorio().contains("pelo iPhone: não")); assertEquals(Intent.ACTION_DIAL, ligarAoPrimeiro(l).getAction());
     android.telecom.PhoneAccountHandle h = new android.telecom.PhoneAccountHandle(new ComponentName("com.android.bluetooth", "x.Hfp"), "iphone");
     t.registerPhoneAccount(android.telecom.PhoneAccount.builder(h, "iPhone").setCapabilities(android.telecom.PhoneAccount.CAPABILITY_CALL_PROVIDER).build());
     Shadows.shadowOf(t).enablePhoneAccount(h, true);
-    assertTrue(a.relatorio(), a.relatorio().contains("Ligação direta: sim"));
-    Shadows.shadowOf(l).performItemClick(0); esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
-    assertEquals(Intent.ACTION_CALL, Shadows.shadowOf(a).getNextStartedActivity().getAction());
+    assertTrue(a.relatorio(), a.relatorio().contains("pelo iPhone: sim"));
+    Intent d = ligarAoPrimeiro(l); assertEquals(Intent.ACTION_CALL, d.getAction()); assertEquals(h, d.getParcelableExtra(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+    // a app escolhida manda; uma que não aceita números só abre, com o número copiado
+    instalar("com.radio.verde", "Telefone", Intent.ACTION_DIAL); instalar("com.radio.btphone", "Bluetooth", null);
+    tocar("App que faz a chamada"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "escolher"); escolher("com.radio.verde");
+    d = ligarAoPrimeiro(l); assertEquals("com.radio.verde", d.getPackage()); assertEquals(Intent.ACTION_DIAL, d.getAction()); assertEquals("tel", d.getData().getScheme());
+    tocar("App que faz a chamada"); escolher("com.radio.btphone");
+    d = ligarAoPrimeiro(l); assertEquals(Intent.ACTION_MAIN, d.getAction()); assertEquals("com.radio.btphone", d.getComponent().getPackageName());
+    assertTrue(((android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip().getItemAt(0).getText().length() > 0);
+    assertTrue(a.relatorio(), a.relatorio().contains("Telefone (com.radio.verde): aceita números")); assertTrue(a.relatorio(), a.relatorio().contains("(com.radio.btphone): só abre"));
+    tocar("App que faz a chamada"); escolher("Automático"); assertEquals(Intent.ACTION_CALL, ligarAoPrimeiro(l).getAction());
     g.apagarImportados(); assertEquals(1, Falsa.raw.size());
+  }
+
+  private Intent ligarAoPrimeiro(ListView l) throws Exception {
+    while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
+    Shadows.shadowOf(l).performItemClick(0); esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    return Shadows.shadowOf(a).getNextStartedActivity();
+  }
+
+  private void escolher(String parte) throws Exception {
+    ListView v = ShadowAlertDialog.getLatestAlertDialog().getListView();
+    for (int i = 0; i < v.getCount(); i++) if (v.getItemAtPosition(i).toString().contains(parte)) { Shadows.shadowOf(v).performItemClick(i); esperar(); return; }
+    fail("não está na lista: " + parte);
+  }
+
+  private void instalar(String pacote, String nome, String acao) throws Exception {
+    org.robolectric.shadows.ShadowPackageManager p = Shadows.shadowOf(a.getPackageManager());
+    android.content.pm.PackageInfo i = new android.content.pm.PackageInfo(); i.packageName = pacote;
+    i.applicationInfo = new android.content.pm.ApplicationInfo(); i.applicationInfo.packageName = pacote; i.applicationInfo.nonLocalizedLabel = nome; p.installPackage(i);
+    ComponentName c = new ComponentName(pacote, pacote + ".Ecra"); android.content.pm.ActivityInfo e = p.addActivityIfNotPresent(c); e.exported = true; p.addOrUpdateActivity(e);
+    android.content.IntentFilter f = new android.content.IntentFilter(acao == null ? Intent.ACTION_MAIN : acao); f.addCategory(Intent.CATEGORY_DEFAULT);
+    if (acao == null) f.addCategory(Intent.CATEGORY_LAUNCHER); else f.addDataScheme("tel");
+    p.addIntentFilterForActivity(c, f);
   }
 
   @Test public void wifiAteAAgenda() throws Exception {
