@@ -1,5 +1,5 @@
-import * as conta from "./conta.js?v=6";
-import {vcard} from "./vcard.js?v=6";
+import * as conta from "./conta.js?v=7";
+import {vcard} from "./vcard.js?v=7";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
@@ -19,17 +19,19 @@ const igual=(a,b)=>a[0]===b[0]&&chave(a[1])===chave(b[1]);
 const iniciais=n=>{const p=n.trim().split(/\s+/);return (p.length>1?[p[0],p.at(-1)]:p).filter(x=>/^\p{L}/u.test(x)).map(x=>[...x][0].toUpperCase()).join("")||"#"};
 const letra=n=>{const l=simples(n.trim())[0]||"#";return /\p{L}/u.test(l)?l.toUpperCase():"#"};
 const novo=(tipo,classe,texto)=>{const e=document.createElement(tipo);if(classe)e.className=classe;if(texto!=null)e.textContent=texto;return e};
+/* os números portugueses todos de 3 em 3 e sem o +351; os outros ficam como vieram. Igual a mostrar() no rádio */
+export const mostrarNumero=n=>{const m=n.replace(/[\s()./\-\u200b-\u200f\u2010-\u2015\u202a-\u202e\u2060-\u2069]/g,"").match(/^((?:\+|00)351)?([2-9]\d\d)(\d{3})(\d{3})$/);return m?m.slice(2).join(" "):n};
 function pessoa(c){
   const a=novo("a"),i=novo("span","i",iniciais(c[0])),d=novo("span");i.setAttribute("aria-hidden","true");
-  a.href="tel:"+encodeURIComponent(limpa(c[1]));d.append(novo("span","n",c[0]),novo("span","t",c[1]));a.append(i,d);return a;
+  a.href="tel:"+encodeURIComponent(limpa(c[1]));d.append(novo("span","n",c[0]),novo("span","t",mostrarNumero(c[1])));a.append(i,d);return a;
 }
 const molde=document.createElement("template");molde.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12,1.8l3.1,6.5 7.1,0.9 -5.2,4.9 1.3,7.1 -6.3,-3.5 -6.3,3.5 1.3,-7.1 -5.2,-4.9 7.1,-0.9z"/></svg>';
 function pintar(b,c){const f=favs.some(x=>igual(x,c));b.setAttribute("aria-pressed",f);b.setAttribute("aria-label","Favorito: "+c[0])}
 /* um número por linha, como no rádio */
 function desenhar(){
-  const q=simples($("procura").value.trim()), l=[];let antes="";
+  const q=simples($("procura").value.trim()), qn=/\p{L}/u.test(q)?"":q.replace(/\D/g,""), l=[];let antes="";
   for(const [nome,ns] of lista){
-    if(q&&!simples(nome).includes(q)&&!ns.some(x=>x[0].replace(/\s/g,"").includes(q)))continue;
+    if(q&&!simples(nome).includes(q)&&!(qn&&ns.some(x=>x[0].replace(/\D/g,"").includes(qn))))continue;
     if(letra(nome)!==antes)l.push(novo("li","l",antes=letra(nome)));
     for(const [n] of ns){const c=[nome,n],e=novo("li"),b=novo("button","e");b.append(molde.content.cloneNode(true));pintar(b,c);b.onclick=()=>trocar(c,b);e.append(pessoa(c),b);l.push(e)}
   }
@@ -100,7 +102,7 @@ $("ebaixar").onclick=async()=>{
 };
 $("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v6", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v7", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);

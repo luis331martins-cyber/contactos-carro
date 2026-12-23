@@ -159,7 +159,7 @@ public class Principal extends Activity {
         LinearLayout fila = (LinearLayout) l.getChildAt(1);
         ((TextView) fila.getChildAt(0)).setText(iniciais(c[0]));
         ((TextView) fila.getChildAt(1)).setText(c[0]);
-        ((TextView) fila.getChildAt(2)).setText(c[1]);
+        ((TextView) fila.getChildAt(2)).setText(mostrar(c[1]));
         TextView estrela = (TextView) fila.getChildAt(3);
         boolean f = favoritos.tem(c);
         estrela.setText(f ? "★" : "☆");
@@ -267,7 +267,7 @@ public class Principal extends Activity {
         }
         ((TextView) c.getChildAt(0)).setText(iniciais(favoritos.lista.get(i)[0]));
         ((TextView) c.getChildAt(1)).setText(favoritos.lista.get(i)[0]);
-        ((TextView) c.getChildAt(2)).setText(favoritos.lista.get(i)[1]);
+        ((TextView) c.getChildAt(2)).setText(mostrar(favoritos.lista.get(i)[1]));
         return c;
       }
     };
@@ -548,6 +548,14 @@ public class Principal extends Activity {
     }).start();
   }
 
+  /** Os números portugueses todos de 3 em 3 e sem o +351; os outros ficam como vieram. Igual a mostrarNumero em docs/app/app.js. */
+  static String mostrar(String numero) {
+    String n = ServicoDoRadio.limpo(numero);
+    if (n == null || !n.matches("((\\+|00)351)?[2-9][0-9]{8}")) return numero;
+    String d = n.substring(n.length() - 9);
+    return d.substring(0, 3) + " " + d.substring(3, 6) + " " + d.substring(6);
+  }
+
   private void filtrar() {
     String q = simples(procura.getText().toString().trim()), algarismos = q.matches(".*\\p{L}.*") ? "" : q.replaceAll("[^0-9]", "");
     visiveis.clear();
@@ -558,7 +566,7 @@ public class Principal extends Activity {
   private static String simples(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT); }
 
   private void perguntar(final String[] c) {
-    AlertDialog d = new AlertDialog.Builder(this).setTitle("Ligar a " + c[0] + "?").setMessage(c[1]).setNegativeButton("Cancelar", null)
+    AlertDialog d = new AlertDialog.Builder(this).setTitle("Ligar a " + c[0] + "?").setMessage(mostrar(c[1])).setNegativeButton("Cancelar", null)
         .setPositiveButton("Ligar", (x, i) -> ligar(c[1])).show();
     aumentar(d);
     // a conduzir, os botões normais das janelas são pequenos demais

@@ -20,15 +20,16 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   await p.setInputFiles('#fich',{name:'x.vcf',mimeType:'text/vcard',buffer:Buffer.from('nada')});await espera('não tem contactos');
   await p.setInputFiles('#fich',{name:'x.vcf',mimeType:'text/vcard',buffer:Buffer.from(v)});await espera('Feito!');
   assert(await p.isVisible('#lista'));await p.reload();await pronto();assert.equal(await p.textContent('#estado'),'3 contactos');assert(!await p.isVisible('#definicoes'));
-  assert.deepEqual(await ver(),['Dra. Ana Conceição|+351 912 345 678','Dra. Ana Conceição|213 000 000','Oficina, Lda|219','Rui <b>|96']);
+  assert.deepEqual(await ver(),['Dra. Ana Conceição|912 345 678','Dra. Ana Conceição|213 000 000','Oficina, Lda|219','Rui <b>|96']);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
   if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i2.png'});
   const sep=x=>p.click(`[data-pagina=${x}]`),gravado=()=>p.evaluate(async()=>(await (await import('./conta.js')).ler()).favoritos);
   // favoritos: a estrela grava na conta, sobrevive a reabrir e a enviar outra vez o ficheiro
   await sep('favoritos');assert(await p.isVisible('#vazio'));await sep('contactos');
   const estrela=n=>p.click(`#lista .e[aria-label="Favorito: ${n}"]`);
+  let gravacoes=0;p.on('response',r=>{if(r.request().method()==='PATCH'&&r.ok()&&/updateMask\.fieldPaths=favoritos/.test(r.url()))gravacoes++});
   await estrela('Rui <b>');await estrela('Oficina, Lda');await estrela('Oficina, Lda');await estrela('Oficina, Lda');
-  for(let i=0;i<40&&JSON.stringify(await gravado())!=='[["Rui <b>","96"],["Oficina, Lda","219"]]';i++)await p.waitForTimeout(100);
+  for(let i=0;i<80&&gravacoes<4;i++)await p.waitForTimeout(100);assert.equal(gravacoes,4); // o estado do meio é igual ao final: há que esperar pelas quatro
   assert.deepEqual(await gravado(),[['Rui <b>','96'],['Oficina, Lda','219']]);
   await p.reload();await pronto();assert(await p.isVisible('#favs'));assert.equal(await p.textContent('#titulo'),'Favoritos');assert.deepEqual(await ver('#favs'),['Rui <b>|96','Oficina, Lda|219']);
   assert.equal(await p.getAttribute('#favs a','href'),'tel:96');if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i6.png'});
@@ -51,12 +52,14 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   await p.click('#ver');await pronto();await p.waitForFunction(()=>document.querySelectorAll('#lista a').length===6);
   // junta aos que vieram do ficheiro, sem perder nenhum, e guarda tudo na lista completa
   const l1=['707|707','Dra. Ana Conceição|912 345 678','Dra. Ana Conceição|213 000 000','Oficina, Lda|219','Rui <b>|96','Zita "Zi" Lopes|+351 911'];
+  for(const [q,n] of [['345678',2],['91 234',2],['zi lo',0],['lopes',1]]){await p.fill('#procura',q);assert.equal(await p.locator('#lista a').count(),n,q)}await p.fill('#procura','');
   assert.deepEqual(await ver(),l1);
   const doc=await (await fetch(k.destino.split('?')[0],{headers:{Authorization:'Bearer '+n.id_token}})).json();assert(!doc.fields.texto);assert.equal(JSON.parse(doc.fields.contactos.stringValue).length,5);
   // o atalho volta a correr, e desta vez é o rádio que junta (ver contaVerdadeira)
   assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
   const jt=JSON.parse(fs.readFileSync(path.join(__dirname,'juntar.json')));
   assert.deepEqual(await p.evaluate(async x=>(await import('./juntar.js')).juntar(x.base,x.novos),jt),jt.certo);
+  for(const [n,certo] of JSON.parse(fs.readFileSync(path.join(__dirname,'numeros.json'))))assert.equal(await p.evaluate(async ([n,v])=>(await import('./app.js?v='+v)).mostrarNumero(n),[n,V]),certo);
   // o botão de atualizar traz o que o atalho enviou entretanto
   await p.click('#atualizar');await espera('Atualizado às');assert((await ver()).includes('Novo Amigo|915 000 000'));if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i5.png'});
   assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);

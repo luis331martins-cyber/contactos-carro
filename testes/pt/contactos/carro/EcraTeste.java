@@ -306,6 +306,11 @@ public class EcraTeste {
     abrir(); assertTrue(ecra(), ecra().contains("A atualizar os contactos"));
   }
 
+  @Test public void aspetoDosNumeros() throws Exception {
+    org.json.JSONArray j = new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("testes/numeros.json")), StandardCharsets.UTF_8));
+    for (int i = 0; i < j.length(); i++) assertEquals(j.getJSONArray(i).getString(1), Principal.mostrar(j.getJSONArray(i).getString(0)));
+  }
+
   @Test public void nomesEstranhos() {
     assertEquals("AF", Principal.iniciais("Ana Ferreira")); assertEquals("M", Principal.iniciais("Mãe")); assertEquals("#", Principal.iniciais("+351 912")); assertEquals("#", Principal.iniciais(" ")); assertEquals("ÉS", Principal.iniciais("élio da  silva "));
   }
