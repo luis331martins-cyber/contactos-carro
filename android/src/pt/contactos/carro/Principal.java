@@ -93,6 +93,8 @@ public class Principal extends Activity {
     super.onCreate(b);
     agenda = new Agenda(getContentResolver());
     favoritos = new Favoritos(getSharedPreferences("favoritos", MODE_PRIVATE));
+    final Context app = getApplicationContext();
+    favoritos.aoMudar(() -> new Thread(() -> Conta.enviarFavoritos(app)).start());
     baixo = getResources().getConfiguration().screenHeightDp < 460;
     LinearLayout tudo = new LinearLayout(this);
     tudo.setOrientation(LinearLayout.VERTICAL);
@@ -536,6 +538,7 @@ public class Principal extends Activity {
       runOnUiThread(() -> {
         todos.clear();
         todos.addAll(novos);
+        favoritos.ler();
         favoritos.acompanhar(novos);
         adaptadorFavoritos.notifyDataSetChanged();
         if (novos.isEmpty() && favoritos.lista.isEmpty() && pagina == CONTACTOS) mostrar(IPHONE);

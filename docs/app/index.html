@@ -8,9 +8,9 @@
 :root{color-scheme:dark;--caixa:#1c1c1e;--azul:#0a84ff;--claro:#a1a1a8;--linha:#38383a}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:#000;color:#fff;font:17px/1.4 -apple-system,system-ui,Roboto,sans-serif}
-main{max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
-header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;margin:0 0 12px}#voltar{flex-basis:100%;text-align:left}
-.r{background:none;color:var(--azul);min-width:44px;min-height:44px;padding:0;display:grid;align-content:center;justify-items:end}#voltar{justify-items:start}#botoes{display:flex;gap:10px}
+main{max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 84px)}
+header{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:0 0 12px}
+.r{background:none;color:var(--azul);min-width:44px;min-height:44px;padding:0;display:grid;align-content:center;justify-items:end}
 #aviso:empty{display:none}#estado{font-size:15px}
 h1{margin:0;font-size:34px;line-height:1.1}h2{margin:0 0 6px;font-size:20px}p{margin:0 0 14px;color:var(--claro)}
 button,.b{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -21,13 +21,25 @@ input::placeholder{color:var(--claro);opacity:1}
 :focus-visible,.b:focus-within{outline:2px solid var(--azul);outline-offset:2px}
 .c{background:var(--caixa);border-radius:16px;padding:18px;margin:0 0 16px}
 ol{margin:0 0 16px;padding-left:22px}li{margin:6px 0}#aviso{min-height:24px;color:#fff}
-#lista{list-style:none;margin:0;padding:0}#lista li{margin:0;display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--linha)}
-#lista span+span{color:var(--claro);text-align:right}#lista span{overflow-wrap:anywhere}
+#lista{list-style:none;margin:0;padding:0}#lista li{margin:0;display:flex;align-items:center;border-bottom:1px solid var(--linha);content-visibility:auto;contain-intrinsic-size:auto 65px}
+#lista .l{color:var(--claro);font-weight:700;padding:14px 0 4px}
+#lista a{flex:1;display:flex;align-items:center;gap:12px;padding:10px 0;min-height:64px;color:#fff;text-decoration:none}
+#lista .n,#lista .t{display:block;overflow-wrap:anywhere}.t{color:var(--claro);font-size:15px}
+.i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#9b9ba5,#6c6c78);font-weight:700;color:#fff}
+.e{background:none;color:var(--claro);width:52px;height:52px;padding:0;display:grid;place-items:center end;flex:none}.e path{fill:none;stroke:currentColor;stroke-width:1.6}.e[aria-pressed=true]{color:#ffd60a}.e[aria-pressed=true] path{fill:currentColor}
+#favs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#favs a{background:var(--caixa);border-radius:14px;padding:18px 12px;display:grid;justify-items:center;color:#fff;text-decoration:none;text-align:center}
+#favs .i{width:72px;height:72px;font-size:27px;margin-bottom:10px}#favs .n,#favs .t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#favs .n{font-size:20px}
+#vazio{text-align:center;padding:60px 20px}
+#marcado{height:56px;font-size:34px;text-align:center;overflow:hidden;white-space:nowrap;direction:rtl}#teclas{display:grid;grid-template-columns:repeat(3,78px);gap:14px 24px;justify-content:center;touch-action:manipulation}
+#teclas button,#teclas a{width:78px;height:78px;border-radius:50%;background:#333336;color:#fff;padding:0;font-size:32px;line-height:1;display:grid;place-content:center;justify-items:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#teclas small{font-size:11px;letter-spacing:1px;margin-top:3px}#teclas a{background:#30d158;grid-column:2}#teclas #apaga{background:none}
+nav{position:fixed;inset:auto 0 0;background:#000;border-top:1px solid var(--linha);padding:0 0 env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{background:none;color:var(--claro);font-size:12px;display:grid;justify-items:center;gap:3px;padding:8px 0;min-height:56px}nav [aria-current]{color:var(--azul)}
 summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{margin-bottom:12px}h3{margin:18px 0 6px;font-size:17px}details li{margin:12px 0;line-height:1.75}
 .m{background:#0a3a6b;border-radius:8px;padding:4px 10px;color:#fff;min-height:34px}
 #fich{position:absolute;opacity:0;width:1px;height:1px}
 </style></head><body><main>
-<header><button class="r" id="voltar" hidden>‹ Contactos</button><h1 id="titulo">Alô</h1><div id="botoes" hidden><button class="r" id="atualizar" aria-label="Atualizar"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M17.650 6.350A7.960 7.960 0 0 0 12 4a8 8 0 1 0 7.730 10h-2.080A6 6 0 1 1 12 6c1.660 0 3.140.690 4.220 1.780L13 11h7V4z"/></svg></button><button class="r" id="roda" aria-label="Definições"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.500 7.500 0 0 0-1.700-1L14.400 2.400a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.400L9 5.100a7.500 7.500 0 0 0-1.700 1l-2.500-1a.5.5 0 0 0-.6.200l-2 3.400a.5.5 0 0 0 .1.700L4.500 11a7.600 7.600 0 0 0 0 2l-2.100 1.600a.5.5 0 0 0-.1.700l2 3.400c.1.200.4.300.6.200l2.500-1a7.500 7.500 0 0 0 1.700 1l.4 2.700c0 .2.200.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.700a7.500 7.500 0 0 0 1.700-1l2.500 1c.2.1.5 0 .6-.2l2-3.400a.5.5 0 0 0-.1-.7zM12 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z"/></svg></button></div></header>
+<header><h1 id="titulo">Alô</h1><button class="r" id="atualizar" aria-label="Atualizar" hidden><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M17.650 6.350A7.960 7.960 0 0 0 12 4a8 8 0 1 0 7.730 10h-2.080A6 6 0 1 1 12 6c1.660 0 3.140.690 4.220 1.780L13 11h7V4z"/></svg></button></header>
 <p id="aviso" role="status"></p>
 <form id="login" hidden>
 <p>Usa a mesma conta do Norteo. Depois entra com ela também na app do rádio.</p>
@@ -36,12 +48,14 @@ summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{marg
 <button class="b" id="ok">Entrar</button><button class="b s" type="button" id="nova">Criar uma conta nova</button><button class="b s" type="button" id="esqueci">Esqueci-me da palavra-passe</button>
 </form>
 <div id="dentro" hidden>
-<section id="contactos">
+<section id="favoritos" hidden><p id="vazio">Ainda não tens favoritos. Em Contactos, toca na estrela ao lado de um nome.</p><div id="favs"></div></section>
+<section id="contactos" hidden>
 <input id="procura" type="search" placeholder="Procurar" aria-label="Procurar" hidden>
 <p id="estado"></p>
 <button class="b" id="primeiro" hidden>Enviar os meus contactos</button>
 <ul id="lista"></ul>
 </section>
+<section id="teclado" hidden><div id="marcado" aria-live="polite"></div><div id="teclas"><button data-t="1" aria-label="1">1</button><button data-t="2" aria-label="2">2<small>ABC</small></button><button data-t="3" aria-label="3">3<small>DEF</small></button><button data-t="4" aria-label="4">4<small>GHI</small></button><button data-t="5" aria-label="5">5<small>JKL</small></button><button data-t="6" aria-label="6">6<small>MNO</small></button><button data-t="7" aria-label="7">7<small>PQRS</small></button><button data-t="8" aria-label="8">8<small>TUV</small></button><button data-t="9" aria-label="9">9<small>WXYZ</small></button><button data-t="*" aria-label="*">*</button><button data-t="0" aria-label="0">0<small>+</small></button><button data-t="#" aria-label="#">#</button><a id="ligar" aria-label="Ligar"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6.6,10.8c1.4,2.8 3.8,5.1 6.6,6.6l2.2,-2.2c0.3,-0.3 0.7,-0.4 1,-0.2c1.1,0.4 2.3,0.6 3.6,0.6c0.6,0 1,0.4 1,1v3.5c0,0.6 -0.4,1 -1,1c-9.4,0 -17,-7.6 -17,-17c0,-0.6 0.4,-1 1,-1h3.5c0.6,0 1,0.4 1,1c0,1.3 0.2,2.5 0.6,3.6c0.1,0.4 0,0.7 -0.2,1z"/></svg></a><button id="apaga" aria-label="Apagar número"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.5,4h12a2,2 0 0 1 2,2v12a2,2 0 0 1 -2,2h-12l-7,-8zM11.4,7.9l-1.4,1.4 2.7,2.7 -2.7,2.7 1.4,1.4 2.7,-2.7 2.7,2.7 1.4,-1.4 -2.7,-2.7 2.7,-2.7 -1.4,-1.4 -2.7,2.7z"/></svg></button></div></section>
 <section id="definicoes" hidden>
 <div class="c"><h2>Conta</h2><p id="sessao" style="margin:0"></p><p id="quando" style="margin:0"></p></div>
 <details class="c" id="ficheiro"><summary>Enviar todos os contactos</summary>
@@ -74,4 +88,4 @@ summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{marg
 <button class="b s" id="sair">Terminar sessão</button><button class="b s p" id="apagar" hidden>Apagar os contactos da conta</button>
 </section>
 </div>
-</main><script type="module" src="app.js?v=3"></script></body></html>
+</main><nav id="barra" aria-label="Páginas" hidden><button data-pagina="favoritos"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12,1.8l3.1,6.5 7.1,0.9 -5.2,4.9 1.3,7.1 -6.3,-3.5 -6.3,3.5 1.3,-7.1 -5.2,-4.9 7.1,-0.9z"/></svg>Favoritos</button><button data-pagina="contactos"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12,1.5a10.5,10.5 0 1 0 0,21a10.5,10.5 0 1 0 0,-21zM12,5.5a4,4 0 1 1 0,8a4,4 0 1 1 0,-8zM12,20.6c-2.7,0 -5,-1.2 -6.6,-3.1c1.1,-1.6 3.7,-2.5 6.6,-2.5s5.5,0.9 6.6,2.5c-1.6,1.9 -3.9,3.1 -6.6,3.1z"/></svg>Contactos</button><button data-pagina="teclado"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2.1,4.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM9.6,4.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM17.1,4.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM2.1,12a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM9.6,12a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM17.1,12a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM2.1,19.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM9.6,19.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0zM17.1,19.5a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0z"/></svg>Teclado</button><button data-pagina="definicoes"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.500 7.500 0 0 0-1.700-1L14.400 2.400a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.400L9 5.100a7.500 7.500 0 0 0-1.700 1l-2.500-1a.5.5 0 0 0-.6.200l-2 3.400a.5.5 0 0 0 .1.700L4.500 11a7.600 7.600 0 0 0 0 2l-2.100 1.600a.5.5 0 0 0-.1.700l2 3.400c.1.200.4.300.6.200l2.500-1a7.500 7.500 0 0 0 1.700 1l.4 2.700c0 .2.200.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.700a7.500 7.500 0 0 0 1.700-1l2.500 1c.2.1.5 0 .6-.2l2-3.400a.5.5 0 0 0-.1-.7zM12 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z"/></svg>Definições</button></nav><script type="module" src="app.js?v=4"></script></body></html>

@@ -310,9 +310,15 @@ public class EcraTeste {
     ShadowAlertDialog.getLatestAlertDialog().dismiss();
     try { Conta.entrar(x, "Zé Teste", "errada1"); fail(); } catch (Conta.Erro e) { assertTrue(Conta.explicar(e), Conta.explicar(e).contains("não estão certos")); }
     assertNull(Conta.quem(x));
+    // favoritos: na primeira vez juntam-se; depois vale a última mudança, venha do iPhone ou do rádio
+    SharedPreferences fp = x.getSharedPreferences("favoritos", Context.MODE_PRIVATE); fp.edit().clear().commit(); new Favoritos(fp).trocar(new String[] {"Do rádio", "55"});
     Conta.entrar(x, " Zé Teste ", "segredo1"); assertEquals("ze.teste", Conta.quem(x));
     assertEquals(6, Conta.atualizar(x)); assertEquals("707", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(1).nome); assertEquals("[91 2, 213]", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(0).numeros.toString());
     assertEquals("[707, Dra. Ana Conceição, Novo Amigo, Oficina, Lda, Rui <b>, Zita \"Zi\" Lopes]", nomes(x).toString());
+    String os2 = "Rui <b>\t96\nDo rádio\t55\n"; assertEquals(os2, fp.getString("favoritos", "")); assertFalse(fp.getBoolean("pendente", true));
+    fp.edit().putString("favoritos", "").commit(); Conta.atualizar(x); assertEquals("gravados na conta", os2, fp.getString("favoritos", ""));
+    new Favoritos(fp).trocar(new String[] {"Do rádio", "55"}); Conta.enviarFavoritos(x); assertFalse(fp.getBoolean("pendente", true));
+    fp.edit().putString("favoritos", os2).commit(); Conta.atualizar(x); assertEquals("tirado também na conta", "Rui <b>\t96\n", fp.getString("favoritos", ""));
     long antes = Falsa.id; assertEquals(6, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
     c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
     tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 6, Falsa.raw.size());

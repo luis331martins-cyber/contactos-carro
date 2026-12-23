@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js";
+import {juntar} from "./juntar.js?v=4";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -50,16 +50,23 @@ export const doTexto=x=>("\n"+x).split("\n@@").slice(1).map(c=>{const l=c.split(
    O destino só mexe no texto: a lista completa, em contactos, fica como está. O documento já tem de existir (abrir() trata disso). */
 export const entrada=()=>`${B.token}/v1/token?key=${CHAVE}&grant_type=refresh_token&refresh_token=${encodeURIComponent(s.renovar)}`;
 export const destino=()=>`${B.dados}/v1/${RAIZ}/households/${s.codigo}/files/contactos?updateMask.fieldPaths=texto`;
-/* {lista,quando,mudou} ou null se ainda não há nada. mudou: o atalho trouxe algo que falta na lista completa. lista: [[nome,[[número,tipo],…]],…] */
+/* {lista,favoritos,quando,mudou} ou null se ainda não há nada. mudou: o atalho trouxe algo que falta na lista completa. lista: [[nome,[[número,tipo],…]],…] */
+const osFavoritos=f=>f?.favoritos?JSON.parse(f.favoritos.stringValue):[]; // [[nome,número],…], partilhados com o rádio
 export async function ler(){
   try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields,base=f.contactos?JSON.parse(f.contactos.stringValue):[];
     const lista=(f.texto?juntar(base,doTexto(f.texto.stringValue)):base).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
-    return {lista,mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime)}}
+    return {lista,favoritos:osFavoritos(f),mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime)}}
   catch(e){if(e.estado===404)return null;throw e}
 }
 export async function enviar(lista){
   const x=JSON.stringify(lista);if(new Blob([x]).size>900000)throw new Error("GRANDE");
-  return por(`households/${s.codigo}/files/contactos`,{id:t("contactos"),file:t("contactos"),contactos:t(x)});
+  // a máscara limpa o texto do atalho, já junto à lista, e não toca nos favoritos
+  return por(`households/${s.codigo}/files/contactos?${["id","file","contactos","texto"].map(c=>"updateMask.fieldPaths="+c).join("&")}`,{id:t("contactos"),file:t("contactos"),contactos:t(x)});
+}
+/* lê antes de gravar, porque o rádio também os muda */
+export async function favoritos(mudar){
+  const d=await doc(`households/${s.codigo}/files/contactos?mask.fieldPaths=favoritos`);
+  return por(`households/${s.codigo}/files/contactos?updateMask.fieldPaths=favoritos&currentDocument.exists=true`,{favoritos:t(JSON.stringify(mudar(osFavoritos(d.fields))))});
 }
 /* esvazia em vez de apagar o documento, para o atalho continuar a poder gravar */
-export const apagar=()=>enviar([]);
+export async function apagar(){await enviar([]);await favoritos(()=>[])}

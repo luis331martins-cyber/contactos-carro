@@ -17,7 +17,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A conta do Norteo: vai lá buscar os contactos que o iPhone enviou (households/RUMO…/files/contactos). Só lê. */
+/** A conta do Norteo: vai lá buscar os contactos que o iPhone enviou (households/RUMO…/files/contactos). Só grava os favoritos. */
 final class Conta {
   static final class Erro extends Exception {
     final String codigo;
@@ -32,7 +32,8 @@ final class Conta {
   static SharedPreferences notas(Context c) { return c.getSharedPreferences("conta", Context.MODE_PRIVATE); }
   static String quem(Context c) { return notas(c).getString("nome", null); }
   static boolean recente(Context c) { long ha = System.currentTimeMillis() - notas(c).getLong("quando", 0); return ha >= 0 && ha < INTERVALO; }
-  static void sair(Context c) { notas(c).edit().clear().commit(); }
+  static void sair(Context c) { notas(c).edit().clear().commit(); locais(c).edit().remove("sincronizados").commit(); }
+  private static SharedPreferences locais(Context c) { return c.getSharedPreferences("favoritos", Context.MODE_PRIVATE); }
 
   /** Aceita um e-mail ou só um nome, como no Norteo. */
   static String comoEmail(String q) {
@@ -49,6 +50,7 @@ final class Conta {
       catch (Erro e) { if (e.estado != 404) throw e; throw new Erro("SEM_ESPACO", 404); }
       if (!codigo.startsWith("RUMO")) throw new Erro("CASA", 0);
       notas(c).edit().clear().putString("nome", comoEmail(nome).replace(SUFIXO, "")).putString("renovar", j.getString("refreshToken")).putString("codigo", codigo).commit();
+      locais(c).edit().remove("sincronizados").commit();
     } catch (JSONException e) { throw new Erro("RESPOSTA", 0); }
   }
 
@@ -64,6 +66,7 @@ final class Conta {
       JSONObject d;
       try { d = pedir(dados + RAIZ + "households/" + codigo + "/files/contactos", j.getString("id_token"), null, null); }
       catch (Erro e) { if (e.estado == 404) return -1; throw e; }
+      favoritos(c, d.getJSONObject("fields").has("favoritos") ? campo(d, "favoritos") : null, j.getString("id_token"), codigo);
       JSONArray a = d.getJSONObject("fields").has("contactos") ? new JSONArray(campo(d, "contactos")) : new JSONArray();
       for (int i = 0; i < a.length(); i++) {
         Contacto x = new Contacto();
@@ -79,6 +82,50 @@ final class Conta {
     // se entretanto alguém terminou a sessão, não a ressuscita
     if (codigo.equals(n.getString("codigo", null))) n.edit().putLong("quando", System.currentTimeMillis()).apply();
     return l.size();
+  }
+
+  /** Leva já para a conta os favoritos mudados no rádio. Se não der, seguem na próxima atualização. */
+  static synchronized void enviarFavoritos(Context c) {
+    String renovar = notas(c).getString("renovar", null), codigo = notas(c).getString("codigo", null);
+    // antes da primeira atualização ainda não se sabe o que lá está
+    if (renovar == null || codigo == null || !locais(c).getBoolean("sincronizados", false) || !locais(c).getBoolean("pendente", false)) return;
+    try {
+      JSONObject j = pedir(token + "/v1/token?key=" + CHAVE, null, "application/x-www-form-urlencoded", "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(renovar, "UTF-8"));
+      gravarFavoritos(c, locais(c).getString("favoritos", ""), j.getString("id_token"), codigo);
+    } catch (Erro | JSONException | IOException e) { /* continuam pendentes */ }
+  }
+
+  /** Junta na primeira vez; depois manda quem mudou por último. */
+  private static void favoritos(Context c, String daConta, String bilhete, String codigo) throws JSONException {
+    SharedPreferences p = locais(c);
+    String daqui = p.getString("favoritos", ""), la = daConta == null ? "" : paraLinhas(daConta), fica;
+    if (!p.getBoolean("sincronizados", false)) {
+      StringBuilder s = new StringBuilder(la);
+      for (String x : daqui.split("\n")) if (!x.isEmpty() && !("\n" + la).contains("\n" + x + "\n")) s.append(x).append('\n');
+      fica = s.toString();
+    } else fica = daConta == null || p.getBoolean("pendente", false) ? daqui : la;
+    // se entretanto alguém tocou numa estrela, fica para a próxima
+    if (!daqui.equals(p.getString("favoritos", ""))) return;
+    p.edit().putString("favoritos", fica).putBoolean("sincronizados", true).putBoolean("pendente", !fica.equals(la)).commit();
+    if (!fica.equals(la)) try { gravarFavoritos(c, fica, bilhete, codigo); } catch (Erro e) { /* continuam pendentes */ }
+  }
+
+  private static String paraLinhas(String json) throws JSONException {
+    JSONArray a = new JSONArray(json);
+    StringBuilder s = new StringBuilder();
+    for (int i = 0; i < a.length(); i++) s.append(a.getJSONArray(i).getString(0).replaceAll("[\t\n]", " ")).append('\t').append(a.getJSONArray(i).getString(1).replaceAll("[\t\n]", " ")).append('\n');
+    return s.toString();
+  }
+
+  /** Só mexe no campo dos favoritos, e só se o documento já existir. */
+  private static void gravarFavoritos(Context c, String linhas, String bilhete, String codigo) throws Erro, JSONException {
+    JSONArray a = new JSONArray();
+    for (String x : linhas.split("\n")) { String[] f = x.split("\t"); if (f.length == 2) a.put(new JSONArray().put(f[0]).put(f[1])); }
+    JSONObject escrita = new JSONObject()
+        .put("update", new JSONObject().put("name", RAIZ.substring(4) + "households/" + codigo + "/files/contactos").put("fields", new JSONObject().put("favoritos", new JSONObject().put("stringValue", a.toString()))))
+        .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("favoritos"))).put("currentDocument", new JSONObject().put("exists", true));
+    pedir(dados + RAIZ.substring(0, RAIZ.length() - 1) + ":commit", bilhete, "application/json", new JSONObject().put("writes", new JSONArray().put(escrita)).toString());
+    if (linhas.equals(locais(c).getString("favoritos", ""))) locais(c).edit().putBoolean("pendente", false).commit();
   }
 
   /** O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */

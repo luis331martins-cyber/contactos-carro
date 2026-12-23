@@ -1,10 +1,10 @@
-import * as conta from "./conta.js";
+import * as conta from "./conta.js?v=4";
 import {vcard} from "./vcard.js";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
-let lista=[], apagarJa=0;
-function falhou(e){if(FORA.includes(e.message)){conta.sair();ecra();avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
+let lista=[], favs=[], apagarJa=0;
+function falhou(e){if(FORA.includes(e.message)){conta.sair();ecra("contactos");avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
 async function ocupar(f,texto){document.querySelectorAll("button").forEach(b=>b.disabled=true);avisar(texto);try{await f()}catch(e){falhou(e)}document.querySelectorAll("button").forEach(b=>b.disabled=false)}
 const simples=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
 function mostrar(quando){
@@ -13,41 +13,75 @@ function mostrar(quando){
   $("primeiro").hidden=!!n;$("quando").textContent=n&&quando?"Contactos atualizados em "+quando.toLocaleString("pt-PT",{dateStyle:"long",timeStyle:"short"}):"";
   $("procura").hidden=$("apagar").hidden=!n;desenhar();
 }
+const limpa=n=>n.replace(/[^\d+*#]/g,""), chave=n=>{const d=n.replace(/\D/g,"");return d.length>9?d.slice(-9):d||n};
+const igual=(a,b)=>a[0]===b[0]&&chave(a[1])===chave(b[1]);
+/* iguais às do rádio, para se reconhecerem */
+const iniciais=n=>{const p=n.trim().split(/\s+/);return (p.length>1?[p[0],p.at(-1)]:p).filter(x=>/^\p{L}/u.test(x)).map(x=>[...x][0].toUpperCase()).join("")||"#"};
+const letra=n=>{const l=simples(n.trim())[0]||"#";return /\p{L}/u.test(l)?l.toUpperCase():"#"};
+const novo=(tipo,classe,texto)=>{const e=document.createElement(tipo);if(classe)e.className=classe;if(texto!=null)e.textContent=texto;return e};
+function pessoa(c){
+  const a=novo("a"),i=novo("span","i",iniciais(c[0])),d=novo("span");i.setAttribute("aria-hidden","true");
+  a.href="tel:"+encodeURIComponent(limpa(c[1]));d.append(novo("span","n",c[0]),novo("span","t",c[1]));a.append(i,d);return a;
+}
+const molde=document.createElement("template");molde.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12,1.8l3.1,6.5 7.1,0.9 -5.2,4.9 1.3,7.1 -6.3,-3.5 -6.3,3.5 1.3,-7.1 -5.2,-4.9 7.1,-0.9z"/></svg>';
+function pintar(b,c){const f=favs.some(x=>igual(x,c));b.setAttribute("aria-pressed",f);b.setAttribute("aria-label","Favorito: "+c[0])}
+/* um número por linha, como no rádio */
 function desenhar(){
-  const q=simples($("procura").value.trim());
-  $("lista").replaceChildren(...lista.filter(c=>!q||simples(c[0]).includes(q)||c[1].some(x=>x[0].replace(/\s/g,"").includes(q))).map(c=>{
-    const l=document.createElement("li");for(const x of [c[0],c[1].map(y=>y[0]).join(", ")]){const s=document.createElement("span");s.textContent=x;l.append(s)}return l}));
+  const q=simples($("procura").value.trim()), l=[];let antes="";
+  for(const [nome,ns] of lista){
+    if(q&&!simples(nome).includes(q)&&!ns.some(x=>x[0].replace(/\s/g,"").includes(q)))continue;
+    if(letra(nome)!==antes)l.push(novo("li","l",antes=letra(nome)));
+    for(const [n] of ns){const c=[nome,n],e=novo("li"),b=novo("button","e");b.append(molde.content.cloneNode(true));pintar(b,c);b.onclick=()=>trocar(c,b);e.append(pessoa(c),b);l.push(e)}
+  }
+  $("lista").replaceChildren(...l);desenharFavs();
 }
-let nasDefinicoes=false;
-function ecra(def=nasDefinicoes){
-  const d=!!conta.quem();nasDefinicoes=d&&def;
-  $("login").hidden=d;$("dentro").hidden=!d;$("contactos").hidden=nasDefinicoes;$("definicoes").hidden=$("voltar").hidden=!nasDefinicoes;$("botoes").hidden=!d||nasDefinicoes;
-  $("titulo").textContent=nasDefinicoes?"Definições":"Alô";
+function desenharFavs(){$("vazio").hidden=!!favs.length;$("favs").replaceChildren(...favs.map(c=>{const a=pessoa(c),d=a.lastChild;d.replaceWith(...d.childNodes);return a}))}
+/* a estrela muda logo; a conta trata um toque de cada vez */
+let fila=Promise.resolve();
+function trocar(c,b){
+  const por=!favs.some(x=>igual(x,c)),mudar=l=>por?[...l.filter(x=>!igual(x,c)),c]:l.filter(x=>!igual(x,c));
+  favs=mudar(favs);pintar(b,c);desenharFavs();avisar("");
+  fila=fila.then(()=>conta.favoritos(mudar)).catch(e=>{favs=por?favs.filter(x=>!igual(x,c)):[...favs,c];pintar(b,c);desenharFavs();falhou(e)});
 }
-const ir=def=>{avisar("");ecra(def);scrollTo(0,0)};
+const PAGINAS={favoritos:"Favoritos",contactos:"Contactos",teclado:"Teclado",definicoes:"Definições"};
+let pagina="contactos",marcado="";
+function ecra(p=pagina){
+  const d=!!conta.quem();pagina=p;
+  $("login").hidden=d;$("dentro").hidden=$("barra").hidden=!d;
+  for(const x in PAGINAS)$(x).hidden=x!==p;
+  document.querySelectorAll("[data-pagina]").forEach(b=>b.dataset.pagina===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  $("atualizar").hidden=!d||p==="teclado";$("titulo").textContent=d?PAGINAS[p]:"Alô";
+}
+const ir=p=>{avisar("");ecra(p);scrollTo(0,0)};
+document.querySelectorAll("[data-pagina]").forEach(b=>b.onclick=()=>ir(b.dataset.pagina));
+function marcar(m){marcado=m.slice(0,40);$("marcado").textContent=marcado?"\u200e"+marcado:"";marcado?$("ligar").href="tel:"+encodeURIComponent(marcado):$("ligar").removeAttribute("href")}
+document.querySelectorAll("[data-t]").forEach(b=>{
+  let longo,feito;
+  if(b.dataset.t==="0"){b.onpointerdown=()=>{feito=false;longo=setTimeout(()=>{feito=true;marcar(marcado+"+")},500)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(longo);b.oncontextmenu=e=>e.preventDefault()}
+  b.onclick=()=>{if(feito){feito=false;return}marcar(marcado+b.dataset.t)}});
+$("apaga").onclick=()=>marcar(marcado.slice(0,-1));
 $("atualizar").onclick=()=>ocupar(async()=>{await abrir();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");
-$("roda").onclick=()=>ir(true);$("voltar").onclick=()=>ir(false);
-$("primeiro").onclick=()=>{ir(true);$("ficheiro").open=true};
-async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);
+$("primeiro").onclick=()=>{ir("definicoes");$("ficheiro").open=true};
+async function abrir(primeira){ecra();if(!conta.quem())return;await fila;const r=await conta.ler();if(!r)await conta.enviar([]);
   // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
   else if(r.mudou)await conta.enviar(r.lista);
-  lista=r?.lista||[];mostrar(r?.quando);$("sessao").textContent=conta.quem();avisar("")}
-const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir()},"A entrar…")};
+  lista=r?.lista||[];favs=r?.favoritos||[];if(primeira&&favs.length&&pagina==="contactos")ecra("favoritos");mostrar(r?.quando);$("sessao").textContent=conta.quem();avisar("")}
+const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir(true)},"A entrar…")};
 $("login").onsubmit=e=>{e.preventDefault();login(false)};
 $("nova").onclick=()=>login(true);
 $("esqueci").onclick=()=>{const m=$("nome").value;if(!m.includes("@"))return avisar("Escreve primeiro o teu e-mail. Uma conta só com nome não dá para recuperar.");ocupar(async()=>{await conta.recuperar(m);avisar("Se essa conta existir, vais receber um e-mail.")},"A pedir…")};
 $("fich").onchange=()=>{const f=$("fich").files[0];if(f)ocupar(async()=>{
   const l=vcard(await f.text());$("fich").value="";
   if(!l.length)return avisar("Esse ficheiro não tem contactos com número. Escolhe o que exportaste da app Contactos.");
-  await conta.enviar(l);lista=l;mostrar(new Date());ir(false);avisar("Feito! O rádio atualiza-se sozinho quando tiver internet.")},"A enviar…")};
+  await conta.enviar(l);lista=l;mostrar(new Date());ir("contactos");avisar("Feito! O rádio atualiza-se sozinho quando tiver internet.")},"A enviar…")};
 document.querySelectorAll("[data-copia]").forEach(b=>b.onclick=async()=>{
   const q=b.dataset.copia,antes=b.textContent;
   try{await navigator.clipboard.writeText(q==="entrada"?conta.entrada():q==="destino"?conta.destino():q);b.textContent="Copiado";setTimeout(()=>b.textContent=antes,1500)}
   catch(e){avisar("O iPhone não deixou copiar. Tenta outra vez.")}});
-$("ver").onclick=()=>ocupar(async()=>{await abrir();ir(false)},"A ver…");
+$("ver").onclick=()=>ocupar(async()=>{await abrir();ir("contactos")},"A ver…");
 $("procura").oninput=desenhar;
-$("sair").onclick=()=>{conta.sair();lista=[];ecra();avisar("Sessão terminada. Os contactos continuam na conta.")};
+$("sair").onclick=()=>{conta.sair();lista=[];favs=[];marcar("");mostrar();ecra("contactos");avisar("Sessão terminada. Os contactos continuam na conta.")};
 $("apagar").onclick=()=>{
   if(Date.now()-apagarJa>6000){apagarJa=Date.now();$("apagar").textContent="Toca outra vez para apagar";setTimeout(()=>$("apagar").textContent="Apagar os contactos da conta",6000);return}
-  ocupar(async()=>{await conta.apagar();lista=[];mostrar();avisar("Apagados da conta. No rádio e no iPhone não mudou nada.")},"A apagar…")};
-abrir().catch(falhou);
+  ocupar(async()=>{await conta.apagar();lista=[];favs=[];mostrar();avisar("Apagados da conta. No rádio e no iPhone não mudou nada.")},"A apagar…")};
+abrir(true).catch(falhou);

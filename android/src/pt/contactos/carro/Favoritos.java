@@ -8,14 +8,20 @@ import java.util.List;
 final class Favoritos {
   private final SharedPreferences p;
   final List<String[]> lista = new ArrayList<>(); // {nome, número}
+  private Runnable aoMudar = () -> { };
 
-  Favoritos(SharedPreferences p) {
-    this.p = p;
+  Favoritos(SharedPreferences p) { this.p = p; ler(); }
+  /** Avisa quando mudam aqui, para seguirem para a conta. */
+  void aoMudar(Runnable r) { aoMudar = r; }
+
+  /** Outra vez do que está guardado: a conta pode ter trazido os do iPhone. */
+  void ler() {
+    lista.clear();
     for (String l : p.getString("favoritos", "").split("\n")) { String[] c = l.split("\t"); if (c.length == 2) lista.add(c); }
   }
 
   private int onde(String[] c) {
-    for (int i = 0; i < lista.size(); i++) if (lista.get(i)[0].equals(limpo(c[0])) && lista.get(i)[1].equals(limpo(c[1]))) return i;
+    for (int i = 0; i < lista.size(); i++) if (lista.get(i)[0].equals(limpo(c[0])) && Juntar.num(lista.get(i)[1]).equals(Juntar.num(c[1]))) return i;
     return -1;
   }
   boolean tem(String[] c) { return onde(c) >= 0; }
@@ -33,7 +39,7 @@ final class Favoritos {
       String unico = null;
       int n = 0;
       boolean igual = false;
-      for (String[] c : contactos) if (limpo(c[0]).equals(f[0])) { n++; unico = limpo(c[1]); igual |= unico.equals(f[1]); }
+      for (String[] c : contactos) if (limpo(c[0]).equals(f[0])) { n++; unico = limpo(c[1]); igual |= Juntar.num(unico).equals(Juntar.num(f[1])); }
       if (!igual && n == 1) { f[1] = unico; mudou = true; }
     }
     if (mudou) guardar();
@@ -42,7 +48,8 @@ final class Favoritos {
   private void guardar() {
     StringBuilder s = new StringBuilder();
     for (String[] c : lista) s.append(c[0]).append('\t').append(c[1]).append('\n');
-    p.edit().putString("favoritos", s.toString()).apply();
+    p.edit().putString("favoritos", s.toString()).putBoolean("pendente", true).apply();
+    aoMudar.run();
   }
   private static String limpo(String s) { return s.replaceAll("[\t\n]", " "); }
 }
