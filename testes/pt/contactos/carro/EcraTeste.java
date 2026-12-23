@@ -182,6 +182,17 @@ public class EcraTeste {
 
   @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi") public void ecraPequeno() throws Exception { abrir(); tocar("Teclado"); foto(a.getWindow().getDecorView(), "pequeno"); }
 
+  /** O ecrã do rádio do Mercedes: cerca de 900 x 330 dp. */
+  @Test @Config(qualifiers = "w900dp-h330dp-land-mdpi") public void ecraLargoEBaixo() throws Exception {
+    StringBuilder v = new StringBuilder(); for (String n : "Ana,Bruno,Carla,Duarte,Eva,Filipe".split(",")) v.append("BEGIN:VCARD\nFN:").append(n).append("\nTEL:91\nEND:VCARD\n");
+    Leitura.gravar(RuntimeEnvironment.getApplication(), v.toString().getBytes());
+    abrir(); foto(a.getWindow().getDecorView(), "l1");
+    tocar("Teclado"); for (String t : "9 1 2 3 4 5 6 7 8".split(" ")) tocar(t); foto(a.getWindow().getDecorView(), "l2");
+    for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof Button && w.isShown()) { android.graphics.Rect r = new android.graphics.Rect(); assertTrue(w.getGlobalVisibleRect(r)); assertTrue(w.getContentDescription() + " " + r, r.height() >= 60 && r.height() == w.getHeight()); }
+    tocar("iPhone"); foto(a.getWindow().getDecorView(), "l3");
+    for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof Button && w.isShown()) { android.graphics.Rect r = new android.graphics.Rect(); assertTrue(w.getGlobalVisibleRect(r)); assertEquals(((Button) w).getText().toString(), w.getHeight(), r.height()); }
+  }
+
   @Test public void favoritosETeclado() throws Exception {
     Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.CALL_PHONE", "android.permission.READ_PHONE_STATE");
     Context x = RuntimeEnvironment.getApplication();

@@ -45,6 +45,7 @@ import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
@@ -74,6 +75,7 @@ public class Principal extends Activity {
   private final Button[] separadores = new Button[4];
   private TextView marcado;
   private int pagina = -1;
+  private boolean baixo; // ecrãs largos e baixos, como os dos Mercedes: separadores ao lado e teclado em duas partes
   private Agenda agenda;
   private Recebedor recebedor;
   private boolean aLer;
@@ -82,6 +84,7 @@ public class Principal extends Activity {
     super.onCreate(b);
     agenda = new Agenda(getContentResolver());
     favoritos = new Favoritos(getSharedPreferences("favoritos", MODE_PRIVATE));
+    baixo = getResources().getConfiguration().screenHeightDp < 460;
     LinearLayout tudo = new LinearLayout(this);
     tudo.setOrientation(LinearLayout.VERTICAL);
     tudo.setBackgroundColor(FUNDO);
@@ -165,7 +168,7 @@ public class Principal extends Activity {
     paginas[TECLADO] = paginaTeclado();
     paginas[IPHONE] = paginaIphone();
     for (View p : paginas) tudo.addView(p, new LinearLayout.LayoutParams(-1, 0, 1));
-    LinearLayout barra = new LinearLayout(this);
+    LinearLayout barra = baixo ? coluna() : new LinearLayout(this);
     int[] icones = {R.drawable.estrela, R.drawable.pessoa, R.drawable.teclas, R.drawable.telemovel};
     for (int i = 0; i < 4; i++) {
       final int n = i;
@@ -175,12 +178,28 @@ public class Principal extends Activity {
       x.setPadding(0, dp(9), 0, dp(6));
       x.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(icones[i]).mutate(), null, null);
       x.setCompoundDrawablePadding(dp(2));
+      if (baixo) {
+        x.setMinHeight(0);
+        x.setMinimumHeight(0);
+        x.setGravity(Gravity.CENTER);
+        x.setPadding(0, dp(6), 0, dp(4));
+        x.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+      }
     }
     View risco = new View(this);
     risco.setBackgroundColor(LINHA);
-    tudo.addView(risco, new LinearLayout.LayoutParams(-1, 1));
-    tudo.addView(barra);
-    setContentView(tudo);
+    if (baixo) {
+      LinearLayout fora = new LinearLayout(this);
+      fora.setBackgroundColor(FUNDO);
+      fora.addView(barra, new LinearLayout.LayoutParams(dp(112), -1));
+      fora.addView(risco, new LinearLayout.LayoutParams(1, -1));
+      fora.addView(tudo, new LinearLayout.LayoutParams(0, -1, 1));
+      setContentView(fora);
+    } else {
+      tudo.addView(risco, new LinearLayout.LayoutParams(-1, 1));
+      tudo.addView(barra);
+      setContentView(tudo);
+    }
     mostrar(favoritos.lista.isEmpty() ? CONTACTOS : FAVORITOS);
     pedirPermissoes();
     atualizar();
@@ -196,7 +215,7 @@ public class Principal extends Activity {
       separadores[i].setSelected(i == n);
     }
     titulo.setText(NOMES[n]);
-    cabeca.setVisibility(n == TECLADO ? View.GONE : View.VISIBLE); // no teclado o espaço é para as teclas
+    cabeca.setVisibility(n == TECLADO || baixo && n != IPHONE ? View.GONE : View.VISIBLE); // no teclado o espaço é para as teclas
     estado.setVisibility(n == CONTACTOS || n == IPHONE ? View.VISIBLE : View.GONE);
     ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(procura.getWindowToken(), 0);
   }
@@ -248,14 +267,14 @@ public class Principal extends Activity {
   }
 
   private View paginaTeclado() {
-    LinearLayout l = coluna();
+    LinearLayout l = coluna(), lado = coluna();
     l.setGravity(Gravity.CENTER_HORIZONTAL);
     l.setPadding(0, 0, 0, dp(8));
     marcado = texto("", 36, Color.WHITE);
     marcado.setSingleLine(true);
     marcado.setEllipsize(TextUtils.TruncateAt.START);
     marcado.setGravity(Gravity.CENTER);
-    l.addView(marcado, new LinearLayout.LayoutParams(-1, dp(56)));
+    (baixo ? lado : l).addView(marcado, baixo ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(-1, dp(56)));
     String[] letras = {"", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"};
     for (String linha : new String[] {"123", "456", "789", "*0#"}) {
       LinearLayout f = filaDeTeclas(l);
@@ -269,19 +288,25 @@ public class Principal extends Activity {
         if (t == '0') b.setOnLongClickListener(v -> { tecla('+'); return true; });
       }
     }
-    LinearLayout f = filaDeTeclas(l);
+    LinearLayout f = filaDeTeclas(baixo ? lado : l);
     f.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1));
     icone(redondo(f, "", VERDE, v -> { if (marcado.length() > 0) ligar(marcado.getText().toString()); }), R.drawable.telefone, "Ligar");
     Button apagar = redondo(f, "", FUNDO, v -> { String s = marcado.getText().toString(); if (!s.isEmpty()) marcado.setText(s.substring(0, s.length() - 1)); });
     apagar.setOnLongClickListener(v -> { marcado.setText(""); return true; });
     icone(apagar, R.drawable.apagar, "Apagar");
-    return l;
+    if (!baixo) return l;
+    lado.setGravity(Gravity.CENTER_HORIZONTAL);
+    lado.setPadding(0, 0, 0, dp(8));
+    LinearLayout dois = new LinearLayout(this);
+    dois.addView(l, new LinearLayout.LayoutParams(dp(360), -1));
+    dois.addView(lado, new LinearLayout.LayoutParams(0, -1, 1));
+    return dois;
   }
 
   private LinearLayout filaDeTeclas(LinearLayout l) {
     LinearLayout f = new LinearLayout(this);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(360), 0, 1);
-    p.topMargin = dp(8);
+    p.topMargin = dp(baixo ? 4 : 8);
     l.addView(f, p);
     return f;
   }
@@ -366,7 +391,9 @@ public class Principal extends Activity {
     TextView t = texto("Toca em Ler do iPhone uma vez, com ele ligado ao rádio. Depois os contactos atualizam-se sozinhos.\n\nSe o Bluetooth não der, usa Receber por Wi-Fi.", 20, CLARO);
     t.setPadding(dp(4), dp(20), dp(4), 0);
     l.addView(t);
-    return l;
+    ScrollView r = new ScrollView(this);
+    r.addView(l);
+    return r;
   }
 
   private Button linha(LinearLayout onde, String s, View.OnClickListener o) {
