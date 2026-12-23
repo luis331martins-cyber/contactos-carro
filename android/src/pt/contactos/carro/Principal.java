@@ -615,11 +615,11 @@ public class Principal extends Activity {
     final Map<String, String> m = appsDeTelefone();
     final List<String> pacotes = new ArrayList<>(m.keySet()), nomes = new ArrayList<>();
     pacotes.add(0, "");
-    nomes.add("Automático");
+    nomes.add(ServicoDoRadio.ha(this) ? "Automático (pelo iPhone)" : "Automático");
     for (String p : pacotes.subList(1, pacotes.size())) nomes.add(nomeDaApp(p) + (m.get(p).isEmpty() ? " (abre, com o número copiado)" : "") + "\n" + p);
     AlertDialog d = new AlertDialog.Builder(this).setTitle("App que faz a chamada")
-        .setSingleChoiceItems(nomes.toArray(new String[0]), pacotes.indexOf(Leitura.notas(this).getString("app_chamadas", "")), (x, i) -> {
-          Leitura.notas(this).edit().putString("app_chamadas", pacotes.get(i)).apply();
+        .setSingleChoiceItems(nomes.toArray(new String[0]), pacotes.indexOf(Leitura.notas(this).getString("app_que_liga", "")), (x, i) -> {
+          Leitura.notas(this).edit().putString("app_que_liga", pacotes.get(i)).apply();
           x.dismiss();
           Toast.makeText(this, "As chamadas passam por: " + nomes.get(i).split("\n")[0], Toast.LENGTH_LONG).show();
         }).setNegativeButton("Cancelar", null).show();
@@ -632,11 +632,49 @@ public class Principal extends Activity {
     return "";
   }
 
-  /** Pela app escolhida; senão, liga logo se o iPhone for um telefone do Android; senão, abre o telefone do rádio com o número escrito. */
+  private final android.os.Handler relogio = new android.os.Handler(android.os.Looper.getMainLooper());
+  private BroadcastReceiver chamada;
+  private final Runnable semResposta = () -> { largarChamada(); if (!isFinishing()) naoLigou("O rádio não confirmou a chamada", "Vê se o iPhone está a chamar. Se não estiver, tenta pela app Bluetooth do rádio."); };
+
+  /** Pede a chamada ao serviço do rádio, que a faz pelo iPhone. false: não há serviço, ou o número tem sinais que ele não entende. */
+  private boolean peloServico(String numero) {
+    String n = ServicoDoRadio.limpo(numero);
+    if (n == null || !ServicoDoRadio.ha(this)) return false;
+    int e = ServicoDoRadio.estado(this);
+    if (e != ServicoDoRadio.DESCONHECIDO && e < ServicoDoRadio.LIGADO) { naoLigou("O iPhone não está ligado ao rádio", "Liga o iPhone ao Bluetooth do rádio e tenta outra vez."); return true; }
+    if (e >= ServicoDoRadio.A_CHAMAR) { Toast.makeText(this, "Já há uma chamada a decorrer.", Toast.LENGTH_LONG).show(); return true; }
+    largarChamada();
+    chamada = new BroadcastReceiver() {
+      @Override public void onReceive(Context c, Intent i) {
+        if (i.getIntExtra("current_state", 0) >= ServicoDoRadio.A_CHAMAR) largarChamada();
+      }
+    };
+    ServicoDoRadio.ouvir(this, chamada);
+    relogio.postDelayed(semResposta, 10000);
+    ServicoDoRadio.ligar(this, n);
+    Toast.makeText(this, "A ligar pelo iPhone…", Toast.LENGTH_LONG).show();
+    return true;
+  }
+
+  private void largarChamada() {
+    relogio.removeCallbacks(semResposta);
+    if (chamada != null) unregisterReceiver(chamada);
+    chamada = null;
+  }
+
+  private void naoLigou(String titulo, String porque) {
+    AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(titulo).setMessage(porque).setNegativeButton("Fechar", null);
+    final Intent i = getPackageManager().getLaunchIntentForPackage("android.car.app.bt");
+    if (i != null) b.setPositiveButton("Abrir o Bluetooth", (x, k) -> startActivity(i));
+    aumentar(b.show());
+  }
+
+  /** Pela app escolhida; senão, pelo serviço do rádio; senão, liga logo se o iPhone for um telefone do Android; senão, abre o telefone do rádio com o número escrito. */
   private void ligar(String numero) {
     Uri tel = Uri.fromParts("tel", numero, null);
-    String app = Leitura.notas(this).getString("app_chamadas", "");
+    String app = Leitura.notas(this).getString("app_que_liga", "");
     // marcar no telefone do Android ligava pelo cartão do rádio, com outro número
+    if (app.isEmpty() && iphone() == null && peloServico(numero)) return;
     if (app.isEmpty() && iphone() == null) app = bluetoothDoRadio(appsDeTelefone());
     if (!app.isEmpty()) try {
       String modo = appsDeTelefone().get(app);
@@ -923,7 +961,7 @@ public class Principal extends Activity {
     try {
       if (!podeLigar()) s.append("Falta a autorização para o telefone.\n");
       List<PhoneAccountHandle> t = telefones();
-      s.append(iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
+      s.append(iphone() == null && ServicoDoRadio.ha(this) ? "Ligação direta pelo iPhone: sim, pelo serviço do rádio (estado " + ServicoDoRadio.estado(this) + ")\n" : iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
       for (PhoneAccountHandle h : t) s.append("  linha: ").append(h.getComponentName().flattenToShortString()).append("\n");
       Map<String, String> m = appsDeTelefone();
       if (m.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
@@ -966,5 +1004,5 @@ public class Principal extends Activity {
 
   @Override protected void onStart() { super.onStart(); lerSozinha(); }
 
-  @Override protected void onDestroy() { unregisterReceiver(instalador); fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
+  @Override protected void onDestroy() { largarChamada(); unregisterReceiver(instalador); fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
 }

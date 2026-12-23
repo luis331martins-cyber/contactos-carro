@@ -142,6 +142,38 @@ public class EcraTeste {
     g.apagarImportados(); assertEquals(1, Falsa.raw.size());
   }
 
+  /** O serviço do fabricante, tal como o programa dele o faz: número em tel:, estado num aviso guardado. */
+  private void estadoDoRadio(int e) throws Exception { a.sendStickyBroadcast(new Intent(ServicoDoRadio.ESTADO).putExtra("current_state", e)); esperar(); }
+  private List<Intent> pedidos() { List<Intent> r = new ArrayList<>(); for (Intent i : Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).getBroadcastIntents()) if (ServicoDoRadio.LIGAR.equals(i.getAction())) r.add(i); return r; }
+  private void passar(int s) throws Exception { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(s)); esperar(); }
+
+  @Test public void ligarPeloServicoDoRadio() throws Exception {
+    Context x = RuntimeEnvironment.getApplication(); Leitura.notas(x).edit().putString("app_chamadas", "com.radio.verde").commit();
+    Leitura.gravar(x, "BEGIN:VCARD\nFN:Ana\nTEL:+351 912-345 678\nEND:VCARD\nBEGIN:VCARD\nFN:Saldo\nTEL:*123#\nEND:VCARD\n".getBytes());
+    abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar("com.radio.verde", "Telefone", Intent.ACTION_DIAL); instalar(ServicoDoRadio.PACOTE, "Serviço", null);
+    ListView l = null; for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof ListView) l = (ListView) v;
+    // sem telemóvel ligado: avisa e não pede nada
+    estadoDoRadio(1); assertNull(ligarAoPrimeiro(l)); assertTrue(janela(), janela().contains("Liga o iPhone")); assertEquals(0, pedidos().size()); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "semiphone");
+    // ligado: segue o número limpo, só para o serviço, e não abre app nenhuma
+    estadoDoRadio(3); assertNull(ligarAoPrimeiro(l)); assertEquals(1, pedidos().size()); Intent p = pedidos().get(0);
+    assertEquals("tel:%2B351912345678", p.getData().toString()); assertEquals("+351912345678", p.getData().getSchemeSpecificPart()); assertEquals(ServicoDoRadio.PACOTE, p.getPackage());
+    AlertDialog antes = ShadowAlertDialog.getLatestAlertDialog(); estadoDoRadio(4); passar(15); assertSame("a chamada começou: sem avisos", antes, ShadowAlertDialog.getLatestAlertDialog());
+    assertNull(ligarAoPrimeiro(l)); assertEquals("já em chamada", 1, pedidos().size());
+    // o rádio não reage: oferece a app do fabricante
+    estadoDoRadio(3); ligarAoPrimeiro(l); assertEquals(2, pedidos().size()); passar(15); assertTrue(janela(), janela().contains("Vê se o iPhone está a chamar"));
+    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar(); assertEquals("android.car.app.bt", Shadows.shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
+    assertTrue(a.relatorio(), a.relatorio().contains("sim, pelo serviço do rádio (estado 3)"));
+    // *123# chegaria lá como 123: vai pela app, com o número copiado
+    while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
+    for (int i = 0; i < l.getCount(); i++) if (l.getItemAtPosition(i) instanceof String[] && ((String[]) l.getItemAtPosition(i))[0].equals("Saldo")) { Shadows.shadowOf(l).performItemClick(i); break; }
+    esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    assertEquals(2, pedidos().size()); assertEquals("android.car.app.bt", Shadows.shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
+    assertNull(ServicoDoRadio.limpo("912,1")); assertNull(ServicoDoRadio.limpo("")); assertEquals("912345678", ServicoDoRadio.limpo("\u202a(912) 345.678\u202c"));
+    // uma escolha feita agora continua a mandar
+    tocar("App que faz a chamada"); escolher("com.radio.verde"); assertEquals("com.radio.verde", ligarAoPrimeiro(l).getPackage()); assertEquals(2, pedidos().size());
+    Leitura.notas(x).edit().remove("app_que_liga").commit();
+  }
+
   private Intent ligarAoPrimeiro(ListView l) throws Exception {
     while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
     Shadows.shadowOf(l).performItemClick(0); esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
