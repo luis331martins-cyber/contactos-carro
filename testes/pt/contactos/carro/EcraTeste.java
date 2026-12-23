@@ -170,20 +170,23 @@ public class EcraTeste {
     abrir(); tocar("iPhone"); tocar("Estudar o Bluetooth do rádio"); ate(() -> { AlertDialog d = ShadowAlertDialog.getLatestAlertDialog(); return d != null && janela().contains("Não encontrei"); });
     File pasta = java.nio.file.Files.createTempDirectory("bt").toFile(), apk = new File(pasta, "bt.apk"), oat = new File(pasta, "oat/arm64"); assertTrue(oat.mkdirs());
     try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new FileOutputStream(apk))) {
-      for (String[] x : new String[][] {{"AndroidManifest.xml", "manifesto"}, {"classes.dex", "\0\1android.car.bt.action.DIAL\0\1android.telephony.PhoneX\0"}, {"res/logo.png", "grande"}}) { z.putNextEntry(new java.util.zip.ZipEntry(x[0])); z.write(x[1].getBytes()); z.closeEntry(); }
+      for (String[] x : new String[][] {{"AndroidManifest.xml", "manifesto"}, {"classes.dex", "\0\1android.car.bt.action.DIAL\0\1android.telephony.PhoneX\0\45com.fabricante.bt.PEDIDO_DE_CHAMADA_X\0\32Landroid/car/bt/IBtPhoneX;\0"}, {"res/logo.png", "grande"}}) { z.putNextEntry(new java.util.zip.ZipEntry(x[0])); z.write(x[1].getBytes()); z.closeEntry(); }
     }
     java.nio.file.Files.write(new File(oat, "bt.vdex").toPath(), "\0android.car.service.bt.IBtCall\0".getBytes());
+    // tamanho de uma app a sério: 40 MB de código têm de se ler depressa
+    byte[] grande = new byte[40000000]; new Random(1).nextBytes(grande); byte[] fim = "\0android.car.bt.NO_FIM_CALL\0".getBytes(); System.arraycopy(fim, 0, grande, grande.length - fim.length, fim.length);
+    java.nio.file.Files.write(new File(oat, "outro.vdex").toPath(), grande);
     instalar("android.car.app.bt", "Bluetooth", null);
     Shadows.shadowOf(a.getPackageManager()).getInternalMutablePackageInfo("android.car.app.bt").applicationInfo.sourceDir = apk.getPath();
-    tocar("Estudar o Bluetooth do rádio"); ate(() -> janela().contains("android.car.bt.action.DIAL"));
-    String j = janela(); assertTrue(j, j.contains("ecrã: android.car.app.bt.Ecra") && j.contains("android.car.service.bt.IBtCall")); assertFalse(j, j.contains("PhoneX"));
+    tocar("Estudar o Bluetooth do rádio"); long t0 = System.currentTimeMillis(); ate(() -> janela().contains("android.car.bt.action.DIAL")); System.out.println("estudo de 40 MB: " + (System.currentTimeMillis() - t0) + " ms");
+    String j = janela(); assertTrue(j, j.contains("ecrã: android.car.app.bt.Ecra") && j.contains("android.car.service.bt.IBtCall") && j.contains("NO_FIM_CALL") && j.contains("com.fabricante.bt.PEDIDO") && j.contains("android.car.bt.IBtPhoneX\n")); assertFalse(j, j.contains("telephony.PhoneX"));
     foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "estudo");
     while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
     ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
     Intent e = Shadows.shadowOf(a).getNextStartedActivity().getParcelableExtra(Intent.EXTRA_INTENT); assertEquals(Intent.ACTION_SEND, e.getAction());
     Estudo p = Robolectric.setupContentProvider(Estudo.class, "pt.contactos.carro.estudo"); Set<String> n = new TreeSet<>();
     try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(p.openFile(e.getParcelableExtra(Intent.EXTRA_STREAM), "r")))) { for (java.util.zip.ZipEntry x; (x = z.getNextEntry()) != null; ) n.add(x.getName()); }
-    assertEquals("[android.car.app.bt/AndroidManifest.xml, android.car.app.bt/arm64-bt.vdex, android.car.app.bt/classes.dex, resumo.txt]", n.toString());
+    assertEquals("[android.car.app.bt/AndroidManifest.xml, android.car.app.bt/arm64-bt.vdex, android.car.app.bt/arm64-outro.vdex, android.car.app.bt/classes.dex, resumo.txt]", n.toString());
     try { p.openFile(Uri.parse("content://pt.contactos.carro.estudo/outro"), "r"); fail(); } catch (FileNotFoundException certo) { }
   }
 

@@ -844,14 +844,18 @@ public class Principal extends Activity {
 
   // ---- estudar a app de Bluetooth do rádio ----
   private void estudar() {
-    Toast.makeText(this, "A ver as apps de Bluetooth do rádio…", Toast.LENGTH_SHORT).show();
+    final AlertDialog espera = new AlertDialog.Builder(this).setTitle("A estudar o Bluetooth do rádio…").setMessage("A procurar as apps…\n").setNegativeButton("Fechar", null).show();
+    aumentar(espera);
     final Context c = getApplicationContext();
     new Thread(() -> {
-      String m;
-      try { m = Estudo.fazer(c); } catch (IOException | RuntimeException e) { m = null; }
-      final String s = m;
+      String m, e = null;
+      try { m = Estudo.fazer(c, p -> runOnUiThread(() -> espera.setMessage("A ler " + p + "\nPode demorar um minuto."))); }
+      catch (Throwable x) { m = null; e = x.toString(); } // até a falta de memória tem de aparecer no ecrã
+      final String s = m, erro = e;
       runOnUiThread(() -> {
-        if (isFinishing()) return;
+        if (isFinishing() || isDestroyed() || !espera.isShowing()) return;
+        espera.dismiss();
+        if (erro != null) { avisar("Não deu para estudar", "Tira uma fotografia a isto:\n" + erro); return; }
         if (s == null) { avisar("Nada para estudar", "Não encontrei nenhuma app de Bluetooth do fabricante neste rádio."); return; }
         aumentar(new AlertDialog.Builder(this).setTitle("Bluetooth do rádio").setMessage(s).setPositiveButton("Partilhar ficheiro", (x, i) -> partilharEstudo()).setNegativeButton("Fechar", null).show());
       });
@@ -861,7 +865,8 @@ public class Principal extends Activity {
   private void partilharEstudo() {
     Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, Estudo.FICHEIRO).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     i.setClipData(ClipData.newRawUri("", Estudo.FICHEIRO)); // sem isto, a autorização de leitura não passa pela lista de apps
-    startActivity(Intent.createChooser(i, "Enviar para"));
+    try { startActivity(Intent.createChooser(i, "Enviar para")); }
+    catch (RuntimeException e) { avisar("Não deu para partilhar", "Este rádio não tem apps para enviar ficheiros. Tira fotografias ao texto do estudo."); }
   }
 
   // ---- diagnóstico ----

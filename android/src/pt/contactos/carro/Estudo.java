@@ -13,7 +13,6 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -24,7 +23,6 @@ import java.io.OutputStream;
 import java.util.Enumeration;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -38,17 +36,24 @@ public class Estudo extends ContentProvider {
   static final Uri FICHEIRO = Uri.parse("content://pt.contactos.carro.estudo/bluetooth-do-radio.zip");
   /** Do fabricante; o com.android.bluetooth é o do Android, que já se conhece. */
   private static final String NOMES = "(?i)(?!com\\.android\\.|com\\.google\\.).*([._]bt|bluetooth|btphone).*";
-  private static final Pattern TEXTO = Pattern.compile("[\\x20-\\x7e]{6,120}");
+  // compilados uma só vez: o rádio é lento e isto corre sobre milhares de textos
+  private static final Pattern PISTA = Pattern.compile("(?i)dial|call|phone|hfp|[._/]i?bt"), NOME = Pattern.compile("[A-Za-z]\\w*(\\.\\w+){2,}"),
+      CONHECIDO = Pattern.compile("^(android\\.(telephony|telecom|bluetooth|intent|permission|provider|support)|androidx|java|kotlin|com\\.google|com\\.android\\.internal)\\b"),
+      INTERFACE = Pattern.compile("L[\\w/]+/I[A-Z]\\w*;");
+
+  interface Progresso { void passo(String s); }
 
   private static File zip(Context c) { return new File(c.getCacheDir(), "bluetooth-do-radio.zip"); }
 
   /** Cria o ficheiro e devolve o resumo para o ecrã; null se não houver nenhuma app dessas. */
-  static String fazer(Context c) throws IOException {
+  static String fazer(Context c, Progresso ver) throws IOException {
     PackageManager p = c.getPackageManager();
     StringBuilder s = new StringBuilder();
     try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip(c)))) {
+      z.setLevel(1); // depressa
       for (PackageInfo i : p.getInstalledPackages(0)) {
         if (!i.packageName.matches(NOMES) || i.packageName.equals(c.getPackageName())) continue;
+        ver.passo(i.packageName);
         s.append(i.packageName).append(' ').append(i.versionName).append('\n');
         try {
           PackageInfo t = p.getPackageInfo(i.packageName, PackageManager.GET_ACTIVITIES | PackageManager.GET_SERVICES | PackageManager.GET_RECEIVERS | PackageManager.GET_PROVIDERS);
@@ -66,7 +71,7 @@ public class Estudo extends ContentProvider {
           if (oat != null) for (File d : oat) {
             File[] f = d.listFiles();
             if (f != null) for (File x : f) if (x.getName().endsWith(".vdex")) try (InputStream e = new FileInputStream(x)) {
-              guardar(z, i.packageName + "/" + d.getName() + "-" + x.getName(), ler(e), pistas);
+              guardar(z, i.packageName + "/" + d.getName() + "-" + x.getName(), e, pistas);
             } catch (IOException e) { s.append("  código fechado: ").append(x.getName()).append('\n'); }
           }
         }
@@ -93,28 +98,35 @@ public class Estudo extends ContentProvider {
       for (Enumeration<? extends ZipEntry> e = f.entries(); e.hasMoreElements(); ) {
         ZipEntry x = e.nextElement();
         if (!x.getName().equals("AndroidManifest.xml") && !x.getName().matches("classes\\d*\\.dex")) continue;
-        try (InputStream i = f.getInputStream(x)) { guardar(z, nome + "/" + x.getName(), ler(i), pistas); }
+        try (InputStream i = f.getInputStream(x)) { guardar(z, nome + "/" + x.getName(), i, pistas); }
       }
     }
   }
 
-  private static void guardar(ZipOutputStream z, String nome, byte[] b, Set<String> pistas) throws IOException {
+  /** Copia aos bocados, sem encher a memória, e vai apanhando os textos pelo caminho. */
+  private static void guardar(ZipOutputStream z, String nome, InputStream i, Set<String> pistas) throws IOException {
     z.putNextEntry(new ZipEntry(nome));
-    z.write(b);
-    z.closeEntry();
-    if (nome.endsWith(".xml")) return;
-    Matcher m = TEXTO.matcher(new String(b, "ISO-8859-1"));
-    while (m.find() && pistas.size() < 150) {
-      String t = m.group().trim();
-      if (t.matches("(?i)[a-z][\\w]*(\\.[\\w]+){2,}") && t.matches("(?i).*(dial|call|phone|hfp|[._]bt).*") && !t.matches("(android\\.(telephony|telecom|bluetooth|intent|permission|provider)|androidx?\\.(support|core|appcompat)|java|kotlin|com\\.google)\\b.*")) pistas.add(t);
+    boolean codigo = !nome.endsWith(".xml");
+    byte[] x = new byte[65536];
+    StringBuilder t = new StringBuilder();
+    for (int n; (n = i.read(x)) > 0; ) {
+      z.write(x, 0, n);
+      if (codigo) for (int k = 0; k < n; k++) {
+        if (x[k] >= 0x20 && x[k] < 0x7f) { if (t.length() < 200) t.append((char) x[k]); }
+        else if (t.length() > 0) { pista(t, pistas); t.setLength(0); }
+      }
     }
+    pista(t, pistas);
+    z.closeEntry();
   }
 
-  private static byte[] ler(InputStream i) throws IOException {
-    ByteArrayOutputStream o = new ByteArrayOutputStream();
-    byte[] x = new byte[65536];
-    for (int n; (n = i.read(x)) > 0; ) { if (o.size() + n > 40000000) throw new IOException("grande demais"); o.write(x, 0, n); }
-    return o.toByteArray();
+  /** Nomes de pedidos (a.b.DIAL) e de interfaces (La/b/IBt;) que falem de chamadas ou Bluetooth. */
+  private static void pista(StringBuilder b, Set<String> pistas) {
+    if (b.length() < 8 || b.length() > 130 || pistas.size() >= 150 || !PISTA.matcher(b).find()) return;
+    // antes de cada texto vem o seu tamanho, que às vezes também parece uma letra
+    String t = b.charAt(0) == b.length() - 1 ? b.substring(1) : b.toString();
+    if (INTERFACE.matcher(t).matches()) t = t.substring(1, t.length() - 1).replace('/', '.');
+    if (NOME.matcher(t).matches() && !CONHECIDO.matcher(t).find()) pistas.add(t);
   }
 
   @Override public boolean onCreate() { return true; }
