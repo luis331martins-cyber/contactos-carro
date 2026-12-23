@@ -1,4 +1,4 @@
-# Contactos do iPhone
+# Alô
 
 App para o rádio do carro (Android 5 ou mais recente): copia os contactos do iPhone para os contactos do Android, por Bluetooth (PBAP) ou por
 Wi-Fi, atualiza-os quando o iPhone se liga, tem favoritos e teclado, e pede as chamadas ao telefone do rádio. Com a conta do Norteo, vai buscá-los à internet; por Bluetooth ou Wi-Fi, não saem dos dois aparelhos.
