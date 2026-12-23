@@ -66,6 +66,8 @@ public class EcraTeste {
     Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS", "android.permission.BLUETOOTH_CONNECT");
   }
   @After public void depois() { if (c != null) c.destroy(); }
+  @Before public void semInternet() { Versao.endereco = "http://127.0.0.1:1/"; }
+
   void abrir() throws Exception { c = Robolectric.buildActivity(Principal.class).setup(); a = c.get(); esperar(); }
   static void esperar() throws Exception { for (int i = 0; i < 12; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } }
   static List<View> vistas(View v) { List<View> l = new ArrayList<>(); l.add(v); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) l.addAll(vistas(((ViewGroup) v).getChildAt(i))); return l; }
@@ -158,6 +160,40 @@ public class EcraTeste {
     android.content.IntentFilter f = new android.content.IntentFilter(acao == null ? Intent.ACTION_MAIN : acao); f.addCategory(Intent.CATEGORY_DEFAULT);
     if (acao == null) f.addCategory(Intent.CATEGORY_LAUNCHER); else f.addDataScheme("tel");
     p.addIntentFilterForActivity(c, f);
+  }
+
+  private void ate(java.util.concurrent.Callable<Boolean> f) throws Exception { for (int i = 0; i < 60 && !f.call(); i++) esperar(); assertTrue(ecra(), f.call()); }
+
+  @Test public void atualizarAApp() throws Exception {
+    final byte[] apk = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(System.getProperty("apk")));
+    Context x = RuntimeEnvironment.getApplication(); final int real = Versao.minha(x).versionCode;
+    final String[] json = {"{\"codigo\":" + real + ",\"nome\":\"9.9\"}"};
+    com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    s.createContext("/", q -> { byte[] r = q.getRequestURI().getPath().endsWith(".apk") ? apk : json[0].getBytes(StandardCharsets.UTF_8); q.sendResponseHeaders(200, r.length); q.getResponseBody().write(r); q.close(); });
+    s.start(); Versao.endereco = "http://127.0.0.1:" + s.getAddress().getPort() + "/";
+    try {
+      abrir(); tocar("iPhone"); String igual = "Atualizar a app (" + Versao.minha(x).versionName + ")"; assertTrue(ecra(), ecra().contains(igual));
+      // sem autorização, leva às definições
+      Shadows.shadowOf(x.getPackageManager()).setCanRequestPackageInstalls(false); tocar(igual);
+      assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Shadows.shadowOf(a).getNextStartedActivity().getAction());
+      Shadows.shadowOf(x.getPackageManager()).setCanRequestPackageInstalls(true);
+      tocar(igual); ate(() -> ecra().contains(igual)); ate(() -> "Já tens a versão mais recente.".equals(ShadowToast.getTextOfLatestToast()));
+      // anunciada uma versão, mas o ficheiro ainda é o antigo: não instala
+      json[0] = "{\"codigo\":" + (real + 1) + ",\"nome\":\"9.9\"}";
+      c.destroy(); abrir(); ate(() -> ecra().contains("Instalar a versão nova (9.9)")); assertEquals("ao abrir só avisa", 0, x.getPackageManager().getPackageInstaller().getMySessions().size());
+      tocar("Instalar a versão nova (9.9)"); ate(() -> String.valueOf(ShadowToast.getTextOfLatestToast()).startsWith("Não deu para descarregar"));
+      assertEquals(0, x.getPackageManager().getPackageInstaller().getMySessions().size());
+      // a app instalada é mais antiga do que a publicada: descarrega e entrega ao Android
+      json[0] = "{\"codigo\":" + real + ",\"nome\":\"9.9\"}";
+      Shadows.shadowOf(x.getPackageManager()).getInternalMutablePackageInfo(x.getPackageName()).setLongVersionCode(real - 1);
+      assertEquals(real - 1, Versao.minha(x).versionCode); Versao v = Versao.nova(x); assertEquals(real, v.codigo);
+      v.instalar(x); assertEquals(1, x.getPackageManager().getPackageInstaller().getMySessions().size()); assertFalse(new File(x.getCacheDir(), "alo.apk").exists());
+      // o Android pede confirmação: a app abre esse pedido
+      while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
+      x.sendBroadcast(new Intent(Versao.RESULTADO).setPackage(x.getPackageName()).putExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, new Intent("confirmar"))); esperar();
+      assertEquals("confirmar", Shadows.shadowOf(a).getNextStartedActivity().getAction());
+      foto(a.getWindow().getDecorView(), "versao");
+    } finally { s.stop(0); }
   }
 
   @Test public void wifiAteAAgenda() throws Exception {

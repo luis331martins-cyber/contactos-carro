@@ -15,3 +15,5 @@ javac -parameters -nowarn -Xlint:-options -source 8 -target 8 -classpath "$ANDRO
 "$FERRAMENTAS/zipalign" -f 4 "$t/a.apk" "$t/b.apk"
 "$FERRAMENTAS/apksigner" sign --ks "$CHAVE" --ks-pass env:SENHA --out "$saida" "$t/b.apk"
 rm -f "$saida.idsig"
+# a app instalada compara-se com este ficheiro para saber se há versão nova
+sed -nE 's/.*versionCode="([0-9]+)" android:versionName="([^"]+)".*/{"codigo":\1,"nome":"\2"}/p' AndroidManifest.xml > "$(dirname "$saida")/versao.json"

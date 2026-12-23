@@ -7,10 +7,13 @@ import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -26,6 +29,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelUuid;
@@ -208,6 +212,9 @@ public class Principal extends Activity {
     mostrar(favoritos.lista.isEmpty() ? CONTACTOS : FAVORITOS);
     pedirPermissoes();
     atualizar();
+    IntentFilter r = new IntentFilter(Versao.RESULTADO);
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(instalador, r, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(instalador, r);
+    verVersao(true);
   }
 
   // ---- páginas ----
@@ -392,6 +399,7 @@ public class Principal extends Activity {
     sair = linha(f, "Terminar sessão", v -> terminar());
     sair.setTextColor(0xffff453a);
     LinearLayout g = grupo(l);
+    versao = linha(g, "Atualizar a app (" + Versao.minha(this).versionName + ")", v -> atualizarApp());
     linha(g, "App que faz a chamada", v -> escolherAppDeChamadas());
     linha(g, "Diagnóstico", v -> diagnostico());
     receber = linha(g, "Receber por Wi-Fi", v -> abrirRecebedor());
@@ -747,6 +755,59 @@ public class Principal extends Activity {
     return l;
   }
 
+  // ---- versão nova da app ----
+  private Button versao;
+  private boolean aInstalar;
+  private final BroadcastReceiver instalador = new BroadcastReceiver() {
+    @Override public void onReceive(Context c, Intent i) {
+      int r = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+      if (r == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        Intent pedido = i.getParcelableExtra(Intent.EXTRA_INTENT);
+        try { if (pedido != null) startActivity(pedido); return; } catch (RuntimeException e) { /* este rádio não tem o ecrã de instalar */ }
+      }
+      if (r == PackageInstaller.STATUS_SUCCESS || r == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+      avisar("Não deu para instalar", "O rádio recusou a versão nova. Instala-a pelo browser:\n" + Versao.endereco);
+    }
+  };
+
+  /** Ao abrir, só avisa; instalar é sempre a pedido. */
+  private void verVersao(final boolean sozinha) {
+    if (aInstalar) return;
+    aInstalar = !sozinha;
+    if (!sozinha) versao.setText("A procurar uma versão nova…");
+    final Context c = getApplicationContext();
+    new Thread(() -> {
+      String m = null;
+      Versao v = null;
+      try {
+        v = Versao.nova(c);
+        if (!sozinha && v != null) {
+          runOnUiThread(() -> versao.setText("A descarregar…"));
+          v.instalar(c);
+        } else if (!sozinha) m = "Já tens a versão mais recente.";
+      } catch (IOException | RuntimeException e) { m = "Não deu para descarregar. Vê se o rádio tem internet e tenta outra vez daqui a uns minutos."; }
+      final String mensagem = m;
+      final Versao nova = v;
+      runOnUiThread(() -> {
+        if (!sozinha) aInstalar = false;
+        else if (aInstalar) return;
+        versao.setText(nova == null ? "Atualizar a app (" + Versao.minha(c).versionName + ")" : "Instalar a versão nova (" + nova.nome + ")");
+        if (sozinha && nova != null) Toast.makeText(c, "Há uma versão nova do Alô. Está em iPhone › Instalar a versão nova.", Toast.LENGTH_LONG).show();
+        if (!sozinha && mensagem != null) Toast.makeText(c, mensagem, Toast.LENGTH_LONG).show();
+      });
+    }).start();
+  }
+
+  private void atualizarApp() {
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      Toast.makeText(this, "Autoriza o Alô a instalar, volta atrás e toca outra vez.", Toast.LENGTH_LONG).show();
+      try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+      catch (RuntimeException e) { avisar("Falta uma autorização", "Nas definições do rádio, deixa o Alô instalar aplicações desconhecidas."); }
+      return;
+    }
+    verVersao(false);
+  }
+
   // ---- diagnóstico ----
   private void diagnostico() {
     new Thread(() -> {
@@ -824,5 +885,5 @@ public class Principal extends Activity {
 
   @Override protected void onStart() { super.onStart(); lerSozinha(); }
 
-  @Override protected void onDestroy() { fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
+  @Override protected void onDestroy() { unregisterReceiver(instalador); fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
 }
