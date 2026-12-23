@@ -1,5 +1,5 @@
-import * as conta from "./conta.js?v=8";
-import {vcard} from "./vcard.js?v=8";
+import * as conta from "./conta.js?v=9";
+import {vcard} from "./vcard.js?v=9";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MUDOU:"Esse contacto mudou entretanto. Toca na seta de atualizar e tenta outra vez.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
@@ -81,7 +81,13 @@ $("primeiro").onclick=()=>{ir("definicoes");$("ficheiro").open=true};
 async function abrir(primeira){ecra();if(!conta.quem())return;await fila;const r=await conta.ler();if(!r)await conta.enviar([]);
   // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
   else if(r.mudou)await conta.enviar(r.lista);
-  lista=r?.lista||[];favs=r?.favoritos||[];if(primeira&&favs.length&&pagina==="contactos")ecra("favoritos");mostrar(r?.quando);$("sessao").textContent=conta.quem();avisar("")}
+  lista=r?.lista||[];favs=r?.favoritos||[];
+  // quem foi apagado sai dos favoritos; quem só mudou de número continua lá, com o novo
+  if(r?.mudou&&lista.length){
+    const acerta=l=>l.flatMap(f=>{if(lista.some(y=>y[1].some(x=>igual(f,[y[0],x[0]]))))return [f];const m=lista.filter(y=>y[0]===f[0]);return m.length===1&&m[0][1].length===1?[[f[0],m[0][1][0][0]]]:m.length?[f]:[]});
+    if(JSON.stringify(acerta(favs))!==JSON.stringify(favs)){await conta.favoritos(acerta);favs=acerta(favs)}
+  }
+  if(primeira&&favs.length&&pagina==="contactos")ecra("favoritos");mostrar(r?.quando);$("sessao").textContent=conta.quem();avisar("")}
 const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir(true)},"A entrar…")};
 $("login").onsubmit=e=>{e.preventDefault();login(false)};
 $("nova").onclick=()=>login(true);
@@ -116,7 +122,7 @@ $("ebaixar").onclick=async()=>{
 };
 $("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v8", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v9", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);

@@ -79,7 +79,7 @@ final class Conta {
         for (int k = 0; k < t.length(); k++) { x.numeros.add(t.getJSONArray(k).getString(0)); x.tipos.add(t.getJSONArray(k).getInt(1)); }
         if (!x.numeros.isEmpty()) l.add(x);
       }
-      if (d.getJSONObject("fields").has("texto")) l = Juntar.juntar(l, doTexto(campo(d, "texto")));
+      if (d.getJSONObject("fields").has("texto")) l = Juntar.juntar(l, doTexto(campo(d, "texto")), osTodos(campo(d, "texto")));
     } catch (JSONException | IOException e) { throw new Erro("RESPOSTA", 0); }
     if (l.isEmpty()) return -1;
     try { Leitura.guardar(c, l); } catch (Exception e) { throw new Erro("GRAVAR", 0); }
@@ -182,6 +182,13 @@ final class Conta {
         .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("favoritos"))).put("currentDocument", new JSONObject().put("exists", true));
     escrever(bilhete, new JSONArray().put(escrita));
     if (linhas.equals(locais(c).getString("favoritos", ""))) locais(c).edit().putBoolean("pendente", false).commit();
+  }
+
+  /** Antes do primeiro "@@" vêm os números todos do iPhone, um por linha. */
+  static List<String> osTodos(String t) {
+    List<String> l = new ArrayList<>();
+    for (String x : ("\n" + t).split("\n@@", 2)[0].split("\r?\n")) if (x.matches(".*\\d.*")) l.add(x.trim());
+    return l;
   }
 
   /** O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */

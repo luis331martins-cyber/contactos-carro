@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js?v=8";
+import {juntar} from "./juntar.js?v=9";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -46,6 +46,8 @@ export const recuperar=email=>pedir(`${B.auth}/v1/accounts:sendOobCode?key=${CHA
 export function sair(){s=null;bilhete="";ate=0;guardar()}
 /* O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */
 export const doTexto=x=>("\n"+x).split("\n@@").slice(1).map(c=>{const l=c.split(/\r?\n/).map(y=>y.trim()),n=l.slice(1).filter(y=>/\d/.test(y));return [l[0]||n[0],n.map(y=>[y,2])]}).filter(c=>c[1].length).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
+/* Antes do primeiro "@@" vêm os números todos do iPhone, um por linha. */
+export const osTodos=x=>("\n"+x).split("\n@@")[0].split(/\r?\n/).map(y=>y.trim()).filter(y=>/\d/.test(y));
 /* Vão para o atalho. A entrada dá acesso à conta: é para guardar como uma palavra-passe.
    O destino só mexe no texto: a lista completa, em contactos, fica como está. O documento já tem de existir (abrir() trata disso). */
 export const entrada=()=>`${B.token}/v1/token?key=${CHAVE}&grant_type=refresh_token&refresh_token=${encodeURIComponent(s.renovar)}`;
@@ -54,7 +56,7 @@ export const destino=()=>`${B.dados}/v1/${RAIZ}/households/${s.codigo}/files/con
 const osFavoritos=f=>f?.favoritos?JSON.parse(f.favoritos.stringValue):[]; // [[nome,número],…], partilhados com o rádio
 export async function ler(){
   try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields,base=f.contactos?JSON.parse(f.contactos.stringValue):[];
-    const lista=(f.texto?juntar(base,doTexto(f.texto.stringValue)):base).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
+    const lista=(f.texto?juntar(base,doTexto(f.texto.stringValue),osTodos(f.texto.stringValue)):base).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
     return {lista,favoritos:osFavoritos(f),mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime)}}
   catch(e){if(e.estado===404)return null;throw e}
 }

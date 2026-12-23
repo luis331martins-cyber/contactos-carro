@@ -60,6 +60,7 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   const jt=JSON.parse(fs.readFileSync(path.join(__dirname,'juntar.json')));
   assert.deepEqual(await p.evaluate(async x=>(await import('./juntar.js')).juntar(x.base,x.novos),jt),jt.certo);
   for(const [n,certo] of JSON.parse(fs.readFileSync(path.join(__dirname,'numeros.json'))))assert.equal(await p.evaluate(async ([n,v])=>(await import('./app.js?v='+v)).mostrarNumero(n),[n,V]),certo);
+  for(const x of JSON.parse(fs.readFileSync(path.join(__dirname,'todos.json'))))assert.deepEqual(await p.evaluate(async x=>(await import('./juntar.js')).juntar(x.base,x.novos,x.todos),x),x.certo,x.que);
   // o botão de atualizar traz o que o atalho enviou entretanto
   await p.click('#atualizar');await espera('Atualizado às');assert((await ver()).includes('Novo Amigo|915 000 000'));if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i5.png'});
   assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
@@ -76,6 +77,14 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   // repõe, para o teste do rádio encontrar a conta como espera
   await p.evaluate(async x=>{const c=await import('./conta.js');const l=(await c.ler()).lista.filter(y=>y[0]!=='Chegou Agora');await c.enviar([...l,x])},[ana,[['912 345 678',2],['213 000 000',1]]]);
   await p.click('#atualizar');await espera('Atualizado às');
+  // apagado na app Contactos: o atalho traz todos os números, e quem falta sai da lista e dos favoritos
+  await p.evaluate(async()=>{const c=await import('./conta.js'),r=await c.ler();await c.enviar([...r.lista,...Array.from({length:20},(_,i)=>['Muitos '+i,[['9200000'+(10+i),2]]]),['Já Fui',[['918 000 000',2]]]]);await c.favoritos(l=>[...l,['Já Fui','918 000 000']])});
+  await p.click('#atualizar');await espera('Atualizado às');const cheia=await ver();assert(cheia.includes('Já Fui|918 000 000'));assert.equal((await ver('#favs')).length,2);
+  const atalho=async t=>{assert.equal((await fetch(k.destino,{method:'PATCH',headers:CT,body:JSON.stringify({fields:{texto:{stringValue:t}}})})).status,200);await p.click('#atualizar');await p.waitForFunction(()=>document.querySelector('button:disabled'));await espera('Atualizado às')};
+  const numeros=await p.evaluate(async()=>(await (await import('./conta.js')).ler()).lista.flatMap(c=>c[1].map(x=>x[0])));
+  await atalho(numeros.slice(0,5).join('\n')+'\n@@Novo Amigo\n915 000 000');assert.deepEqual(await ver(),cheia,'lista incompleta');
+  await atalho(numeros.filter(x=>x!=='918 000 000').join('\n')+'\n@@Novo Amigo\n915 000 000');assert.deepEqual(await ver(),cheia.filter(x=>!x.startsWith('Já Fui')));assert.deepEqual(await gravado(),[['Rui <b>','96']]);
+  await p.evaluate(async()=>{const c=await import('./conta.js');await c.enviar((await c.ler()).lista.filter(y=>!y[0].startsWith('Muitos')))});await p.click('#atualizar');await p.waitForTimeout(300);await espera('Atualizado às');
   // outra conta não consegue ler os contactos desta
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);
   const o=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:Date.now()+'@x.pt',password:'segredo1',returnSecureToken:true})})).json();

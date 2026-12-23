@@ -338,8 +338,14 @@ public class EcraTeste {
 
   @Test public void juntarRecentes() throws Exception {
     org.json.JSONObject j = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("testes/juntar.json")), StandardCharsets.UTF_8));
-    List<Contacto> novos = deJson(j.getJSONArray("novos")), r = Juntar.juntar(deJson(j.getJSONArray("base")), novos);
+    List<Contacto> novos = deJson(j.getJSONArray("novos")), r = Juntar.juntar(deJson(j.getJSONArray("base")), novos, new ArrayList<>());
     assertEquals(mostrar(deJson(j.getJSONArray("certo"))), mostrar(r));
+    org.json.JSONArray q = new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("testes/todos.json")), StandardCharsets.UTF_8));
+    for (int i = 0; i < q.length(); i++) {
+      j = q.getJSONObject(i); List<String> t = new ArrayList<>(); for (int k = 0; k < j.getJSONArray("todos").length(); k++) t.add(j.getJSONArray("todos").getString(k));
+      assertEquals(j.getString("que"), mostrar(deJson(j.getJSONArray("certo"))), mostrar(Juntar.juntar(deJson(j.getJSONArray("base")), deJson(j.getJSONArray("novos")), t)));
+    }
+    assertEquals("[912, 213]", Conta.osTodos("912\r\nabc\n213\n@@Ana\n999").toString()); assertEquals("[]", Conta.osTodos("@@Ana\n999").toString());
   }
 
   private static List<String> nomes(Context x) { List<String> r = new ArrayList<>(); for (String[] c : new Agenda(x.getContentResolver()).lista()) if (!r.contains(c[0])) r.add(c[0]); return r; }
