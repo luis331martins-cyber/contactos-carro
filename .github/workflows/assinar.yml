@@ -1,0 +1,21 @@
+name: Assinar atalho
+on: {push: {branches: [teste-assinar-atalho]}}
+permissions: {contents: read}
+jobs:
+  assinar:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers
+          python3 atalho/criar.py Alo.shortcut
+          for m in anyone people-who-know-me; do
+            echo "== $m"
+            shortcuts sign --mode $m --input Alo.shortcut --output "$m.shortcut"; echo "saida $?"
+            ls -l "$m.shortcut" && head -c 4 "$m.shortcut" | xxd
+          done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: atalhos, path: "*.shortcut"}
