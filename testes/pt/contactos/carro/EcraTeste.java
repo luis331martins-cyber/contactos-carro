@@ -174,26 +174,49 @@ public class EcraTeste {
     Leitura.notas(x).edit().remove("app_que_liga").commit();
   }
 
+  /** Central de imitação: guarda onde está o som e troca-o quando lhe pedem, como as duas setas. */
+  static class Central extends android.os.Binder {
+    int som = -1, trocas; String numero = ""; boolean muda, surda; // muda: não diz onde está o som; surda: a primeira troca não pega
+    Central() { attachInterface(null, "android.car.server.ICarService"); }
+    @Override protected boolean onTransact(int c, android.os.Parcel p, android.os.Parcel q, int f) {
+      p.enforceInterface("android.car.server.ICarService"); String o = p.readString(); assertEquals("00null", "" + p.readInt() + p.readInt() + p.readString());
+      if (c == 6) { assertEquals("request.bt.voice_switch 0 0 1 0", o + " " + p.readInt() + " " + p.readInt() + " " + f + " " + p.dataAvail()); trocas++; if (surda) surda = false; else if (som >= 0) som = 1 - som; return true; }
+      assertEquals(5, c); assertEquals("request.dm.get_value", o); assertEquals(1, p.readInt()); android.os.Bundle b = android.os.Bundle.CREATOR.createFromParcel(p); assertEquals(0, p.readInt()); assertEquals(0, p.dataAvail());
+      if (b.getString("key").equals("state.bt.voice_state")) { assertEquals(2, b.getInt("type")); if (!muda && som >= 0) b.putInt("value", som); } else { assertEquals("state.bt.call_number", b.getString("key")); assertEquals(6, b.getInt("type")); b.putString("value", numero); }
+      q.writeNoException(); q.writeInt(1); q.writeInt(1); b.writeToParcel(q, 1); return true;
+    }
+  }
+
   @Test public void somPassaParaOCarro() throws Exception {
     Context x = RuntimeEnvironment.getApplication(); Leitura.gravar(x, "BEGIN:VCARD\nFN:Ana\nTEL:912345678\nEND:VCARD\n".getBytes());
-    abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar(ServicoDoRadio.PACOTE, "Serviço", null);
+    abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar(ServicoDoRadio.PACOTE, "Serviço", null); estadoDoRadio(3);
     ListView l = null; for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof ListView) l = (ListView) v;
-    // sem central: a chamada segue na mesma e avisa
-    estadoDoRadio(3); ligarAoPrimeiro(l); estadoDoRadio(4); passar(4); assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("duas setas")); assertTrue(a.relatorio(), a.relatorio().contains("o rádio não deixa; última vez: o rádio não deixou"));
-    final List<String> r = new ArrayList<>();
-    android.os.Binder b = new android.os.Binder() { @Override protected boolean onTransact(int c, android.os.Parcel p, android.os.Parcel q, int f) {
-      p.enforceInterface("android.car.server.ICarService"); r.add(c + " " + p.readString() + " " + p.readInt() + p.readInt() + p.readString() + p.readInt() + p.readInt() + " " + f + " " + p.dataAvail()); return true; } };
-    b.attachInterface(null, "android.car.server.ICarService"); ServicoDoRadio.nosTestes = b;
+    org.robolectric.android.controller.ServiceController<Vigia> s = Robolectric.buildService(Vigia.class).create().startCommand(0, 1); esperar();
     try {
-      // só depois de a chamada começar, e uma única vez, mesmo quando atendem
-      estadoDoRadio(3); ligarAoPrimeiro(l); passar(4); assertEquals("[]", r.toString()); estadoDoRadio(4); assertEquals("[]", r.toString()); passar(1); estadoDoRadio(6); passar(20);
-      assertEquals("[6 request.bt.voice_switch 00null00 1 0]", r.toString()); assertTrue(a.relatorio(), a.relatorio().contains("o rádio deixa; última vez: pedido enviado"));
-      // desligaram antes de o som abrir, ou a chamada não saiu daqui: não mexe
-      estadoDoRadio(3); ligarAoPrimeiro(l); estadoDoRadio(4); estadoDoRadio(3); passar(5); estadoDoRadio(5); estadoDoRadio(6); passar(5); assertEquals(1, r.size());
-      estadoDoRadio(3); tocar("Som das chamadas"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "som");
-      Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(3); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(2); assertEquals("ainda não", 1, r.size()); passar(1); assertEquals("2,5 s", 2, r.size());
-      estadoDoRadio(3); tocar("Som das chamadas"); Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(4); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(5); assertEquals("desligado", 2, r.size());
-    } finally { ServicoDoRadio.nosTestes = null; Leitura.notas(x).edit().remove("som_espera").commit(); }
+      assertNotNull(Shadows.shadowOf(s.get()).getLastForegroundNotification());
+      // sem central: a chamada segue na mesma e avisa
+      ligarAoPrimeiro(l); estadoDoRadio(4); passar(4); assertTrue(ShadowToast.getTextOfLatestToast().contains("duas setas")); assertTrue(a.relatorio(), a.relatorio().contains("o rádio não deixa, som agora -1"));
+      assertTrue(Shadows.shadowOf((android.app.Application) x).getNextStartedService() != null); estadoDoRadio(3);
+      Central b = new Central(); ServicoDoRadio.nosTestes = b;
+      // feita no Alô: troca mal o som abre no rádio, uma vez, e não volta a mexer quando atendem nem se o puserem à mão no rádio
+      b.som = 1; ligarAoPrimeiro(l); estadoDoRadio(4); passar(1); assertEquals(0, b.trocas); b.som = 0; passar(1); assertEquals(1, b.trocas); assertEquals(1, b.som); estadoDoRadio(6); passar(5); b.som = 0; passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
+      assertTrue(a.relatorio(), a.relatorio().contains("Última chamada: feita no Alô, som 1; ") && a.relatorio().contains("troquei"));
+      // ficou 0 da anterior: espera um pouco antes de trocar; e repete se não pegou
+      b.trocas = 0; b.surda = true; ligarAoPrimeiro(l); estadoDoRadio(4); assertEquals(0, b.trocas); passar(1); esperar(); passar(1); assertEquals(1, b.trocas); assertEquals(0, b.som); passar(2); assertEquals(2, b.trocas); assertEquals(1, b.som); passar(20); assertEquals(2, b.trocas); estadoDoRadio(3);
+      // o rádio não diz onde está o som: nas do Alô troca uma vez, nas recebidas não arrisca
+      b.muda = true; b.trocas = 0; ligarAoPrimeiro(l); estadoDoRadio(4); passar(1); assertEquals(0, b.trocas); passar(3); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
+      estadoDoRadio(5); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3); b.muda = false;
+      // recebida: diz quem é, não mexe enquanto toca, e troca se atenderem no rádio
+      b.trocas = 0; b.som = 1; b.numero = "+351912345678"; ShadowToast.reset(); estadoDoRadio(5); passar(1); esperar(); passar(1); assertEquals("📞 Ana", ShadowToast.getTextOfLatestToast()); b.som = 0; passar(3); assertEquals(0, b.trocas);
+      estadoDoRadio(6); passar(1); assertEquals(1, b.trocas); assertEquals(1, b.som); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
+      // recebida e atendida no carro: o som nunca abre no rádio, fica quieto. Número desconhecido: não diz nada
+      b.numero = "999"; ShadowToast.reset(); estadoDoRadio(5); passar(2); esperar(); passar(1); assertNull(ShadowToast.getTextOfLatestToast()); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
+      // desligaram antes de o som abrir
+      ligarAoPrimeiro(l); estadoDoRadio(4); estadoDoRadio(3); b.som = 0; passar(5); assertEquals(1, b.trocas);
+      tocar("Som das chamadas"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "som"); Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1); esperar();
+      ligarAoPrimeiro(l); estadoDoRadio(4); passar(5); assertEquals("desligado", 1, b.trocas); estadoDoRadio(3);
+      new AoArrancar().onReceive(x, new Intent(Intent.ACTION_BOOT_COMPLETED)); assertEquals(Vigia.class.getName(), Shadows.shadowOf((android.app.Application) x).getNextStartedService().getComponent().getClassName());
+    } finally { s.destroy(); ServicoDoRadio.nosTestes = null; Leitura.notas(x).edit().remove("som_no_carro").commit(); }
   }
 
   private Intent ligarAoPrimeiro(ListView l) throws Exception {

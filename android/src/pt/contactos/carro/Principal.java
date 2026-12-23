@@ -655,33 +655,21 @@ public class Principal extends Activity {
     largarChamada();
     chamada = new BroadcastReceiver() {
       @Override public void onReceive(Context c, Intent i) {
-        if (i.getIntExtra("current_state", 0) >= ServicoDoRadio.A_CHAMAR) { largarChamada(); if (esperaDoSom() >= 0) { relogio.removeCallbacks(passarSom); relogio.postDelayed(passarSom, esperaDoSom()); } }
+        if (i.getIntExtra("current_state", 0) >= ServicoDoRadio.A_CHAMAR) largarChamada();
       }
     };
     ServicoDoRadio.ouvir(this, chamada);
     relogio.postDelayed(semResposta, 10000);
+    Vigia.comecar(this);
+    Vigia.pediu();
     ServicoDoRadio.ligar(this, n);
     Toast.makeText(this, "A ligar pelo iPhone…", Toast.LENGTH_LONG).show();
     return true;
   }
 
-  private static final int[] ESPERAS = {500, 1000, 1500, 2500, -1};
-  /** Milésimos entre a chamada começar e o som passar para o carro; -1 para não passar. */
-  private int esperaDoSom() { return Leitura.notas(this).getInt("som_espera", 1000); }
-
-  /** Uma vez por chamada, e só nas que saem daqui. Espera um pouco, porque antes disso o iPhone ainda não abriu o som e a troca não apanhava nada. */
-  private final Runnable passarSom = () -> {
-    if (ServicoDoRadio.estado(this) < ServicoDoRadio.A_CHAMAR) return;
-    boolean foi = ServicoDoRadio.trocarSom();
-    Leitura.notas(this).edit().putString("som", foi ? "pedido enviado" : "o rádio não deixou").apply();
-    if (!foi) Toast.makeText(this, "Não consegui passar o som para o carro. Toca nas duas setas.", Toast.LENGTH_LONG).show();
-  };
-
   private void escolherSom() {
-    int j = 0;
-    while (j < ESPERAS.length - 1 && ESPERAS[j] != esperaDoSom()) j++;
-    new AlertDialog.Builder(this).setTitle("Passar o som para o carro")
-        .setSingleChoiceItems(new String[] {"Ao fim de meio segundo", "Ao fim de 1 segundo", "Ao fim de 1 segundo e meio", "Ao fim de 2 segundos e meio", "Não passar"}, j, (x, i) -> { Leitura.notas(this).edit().putInt("som_espera", ESPERAS[i]).apply(); x.dismiss(); })
+    new AlertDialog.Builder(this).setTitle("Som das chamadas do iPhone")
+        .setSingleChoiceItems(new String[] {"Passar logo para o Bluetooth do carro", "Deixar no rádio"}, Vigia.ligado(this) ? 0 : 1, (x, i) -> { Leitura.notas(this).edit().putBoolean("som_no_carro", i == 0).apply(); x.dismiss(); })
         .setNegativeButton("Fechar", null).show();
   }
 
@@ -992,7 +980,7 @@ public class Principal extends Activity {
       List<PhoneAccountHandle> t = telefones();
       s.append(iphone() == null && ServicoDoRadio.ha(this) ? "Ligação direta pelo iPhone: sim, pelo serviço do rádio (estado " + ServicoDoRadio.estado(this) + ")\n" : iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
       for (PhoneAccountHandle h : t) s.append("  linha: ").append(h.getComponentName().flattenToShortString()).append("\n");
-      if (ServicoDoRadio.ha(this)) s.append("Passar o som para o carro: ").append(esperaDoSom() < 0 ? "desligado" : "ao fim de " + esperaDoSom() + " ms").append(ServicoDoRadio.central() != null ? ", o rádio deixa" : ", o rádio não deixa").append("; última vez: ").append(Leitura.notas(this).getString("som", "nunca")).append("\n");
+      if (ServicoDoRadio.ha(this)) s.append("Passar o som para o carro: ").append(Vigia.ligado(this) ? "ligado" : "desligado").append(ServicoDoRadio.central() != null ? ", o rádio deixa" : ", o rádio não deixa").append(", som agora ").append(ServicoDoRadio.som()).append("\nÚltima chamada: ").append(Leitura.notas(this).getString("som", "nenhuma ainda")).append("\n");
       Map<String, String> m = appsDeTelefone();
       if (m.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
       for (Map.Entry<String, String> e : m.entrySet()) s.append(nomeDaApp(e.getKey())).append(" (").append(e.getKey()).append("): ").append(e.getValue().isEmpty() ? "só abre" : "aceita números").append("\n");
@@ -1032,7 +1020,7 @@ public class Principal extends Activity {
     return b;
   }
 
-  @Override protected void onStart() { super.onStart(); lerSozinha(); }
+  @Override protected void onStart() { super.onStart(); Vigia.comecar(this); lerSozinha(); }
 
   @Override protected void onDestroy() { largarChamada(); unregisterReceiver(instalador); fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
 }

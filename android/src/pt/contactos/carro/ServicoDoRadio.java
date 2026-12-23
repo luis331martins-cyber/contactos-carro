@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
 
@@ -17,7 +18,7 @@ import android.os.Parcel;
 final class ServicoDoRadio {
   static final String PACOTE = "android.car.service.bt", LIGAR = "android.car.action.PHONE_TO_BT_CALL", ESTADO = "android.car.action.BT_HFP_STATE_CHANGED";
   /** Estados do serviço: 0 a arrancar, 1 sem telemóvel, 2 a ligar-se, 3 ligado, 4 a chamar, 5 a receber, 6 em conversa. */
-  static final int DESCONHECIDO = -1, LIGADO = 3, A_CHAMAR = 4;
+  static final int DESCONHECIDO = -1, LIGADO = 3, A_CHAMAR = 4, A_RECEBER = 5;
 
   static boolean ha(Context c) {
     try { return c.getPackageManager().getApplicationInfo(PACOTE, 0).enabled; }
@@ -60,6 +61,28 @@ final class ServicoDoRadio {
       return b.transact(6, p, null, IBinder.FLAG_ONEWAY);
     } catch (Exception e) { return false; }
     finally { p.recycle(); }
+  }
+
+  /** Onde está o som da chamada; -1 se o rádio não disser. Fora da chamada fica o último valor. */
+  static final int NO_RADIO = 0, FORA_DO_RADIO = 1;
+  static int som() { Bundle b = valor("state.bt.voice_state", 2); return b == null ? -1 : b.getInt("value", -1); }
+  /** O número que está a ligar, ou "". */
+  static String numero() { Bundle b = valor("state.bt.call_number", 6); String n = b == null ? null : b.getString("value"); return n == null ? "" : n; }
+
+  /** Pergunta um valor à central, que o escreve no mesmo Bundle. tipo: 2 inteiro, 6 texto. */
+  private static Bundle valor(String chave, int tipo) {
+    IBinder b = central();
+    if (b == null) return null;
+    Parcel p = Parcel.obtain(), q = Parcel.obtain();
+    try {
+      Bundle x = new Bundle(); x.putString("key", chave); x.putInt("type", tipo);
+      p.writeInterfaceToken(CENTRAL);
+      p.writeString("request.dm.get_value"); p.writeInt(0); p.writeInt(0); p.writeString(null); p.writeInt(1); x.writeToParcel(p, 0); p.writeInt(0);
+      if (!b.transact(5, p, q, 0)) return null;
+      q.readException(); q.readInt();
+      return q.readInt() == 0 ? null : Bundle.CREATOR.createFromParcel(q);
+    } catch (Exception e) { return null; }
+    finally { q.recycle(); p.recycle(); }
   }
 
   static void ouvir(Context c, BroadcastReceiver r) {
