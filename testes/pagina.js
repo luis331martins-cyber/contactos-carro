@@ -27,7 +27,14 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   const n=await (await fetch(k.entrada,{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:q.get('refresh_token')})})).json();
   const w=await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Zita "Zi" Lopes\n+351 911\n@@Sem número\n\n@@Dra. Ana Conceição\n912 345 678\n213 000 000\n@@\n707'}}})});assert.equal(w.status,200);
   await p.click('#ver');await espera('Sessão de');
-  assert.deepEqual(await p.locator('#lista li').allInnerTexts().then(l=>l.map(x=>x.replace(/\n/g,'|'))),['707|707','Dra. Ana Conceição|912 345 678, 213 000 000','Zita "Zi" Lopes|+351 911']);
+  // junta aos que vieram do ficheiro, sem perder nenhum, e guarda tudo na lista completa
+  const l1=['707|707','Dra. Ana Conceição|912 345 678, 213 000 000','Oficina, Lda|219','Rui <b>|96','Zita "Zi" Lopes|+351 911'],ver=()=>p.locator('#lista li').allInnerTexts().then(l=>l.map(x=>x.replace(/\n/g,'|')));
+  assert.deepEqual(await ver(),l1);
+  const doc=await (await fetch(k.destino.split('?')[0],{headers:{Authorization:'Bearer '+n.id_token}})).json();assert(!doc.fields.texto);assert.equal(JSON.parse(doc.fields.contactos.stringValue).length,5);
+  // o atalho volta a correr, e desta vez é o rádio que junta (ver contaVerdadeira)
+  assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
+  const jt=JSON.parse(fs.readFileSync(path.join(__dirname,'juntar.json')));
+  assert.deepEqual(await p.evaluate(async x=>(await import('./juntar.js')).juntar(x.base,x.novos),jt),jt.certo);
   // outra conta não consegue ler os contactos desta
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);
   const o=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:Date.now()+'@x.pt',password:'segredo1',returnSecureToken:true})})).json();

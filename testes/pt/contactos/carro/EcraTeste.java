@@ -194,6 +194,19 @@ public class EcraTeste {
   }
 
   /** Contra os emuladores do Firebase com as regras verdadeiras; a conta é criada e enchida pela página do iPhone (testes/pagina.js). */
+  private static List<Contacto> deJson(org.json.JSONArray a) throws Exception {
+    List<Contacto> l = new ArrayList<>();
+    for (int i = 0; i < a.length(); i++) { Contacto c = new Contacto(); c.nome = a.getJSONArray(i).getString(0); org.json.JSONArray t = a.getJSONArray(i).getJSONArray(1); for (int k = 0; k < t.length(); k++) { c.numeros.add(t.getJSONArray(k).getString(0)); c.tipos.add(t.getJSONArray(k).getInt(1)); } l.add(c); }
+    return l;
+  }
+  private static String mostrar(List<Contacto> l) { StringBuilder b = new StringBuilder(); for (Contacto c : l) b.append(c.nome).append(c.numeros).append(c.tipos).append('\n'); return b.toString(); }
+
+  @Test public void juntarRecentes() throws Exception {
+    org.json.JSONObject j = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("testes/juntar.json")), StandardCharsets.UTF_8));
+    List<Contacto> novos = deJson(j.getJSONArray("novos")), r = Juntar.juntar(deJson(j.getJSONArray("base")), novos);
+    assertEquals(mostrar(deJson(j.getJSONArray("certo"))), mostrar(r));
+  }
+
   private static List<String> nomes(Context x) { List<String> r = new ArrayList<>(); for (String[] c : new Agenda(x.getContentResolver()).lista()) if (!r.contains(c[0])) r.add(c[0]); return r; }
 
   @Test public void contaVerdadeira() throws Exception {
@@ -205,11 +218,11 @@ public class EcraTeste {
     try { Conta.entrar(x, "Zé Teste", "errada1"); fail(); } catch (Conta.Erro e) { assertTrue(Conta.explicar(e), Conta.explicar(e).contains("não estão certos")); }
     assertNull(Conta.quem(x));
     Conta.entrar(x, " Zé Teste ", "segredo1"); assertEquals("ze.teste", Conta.quem(x));
-    assertEquals(3, Conta.atualizar(x)); assertEquals("707", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(1).nome); assertEquals("[91 2, 213]", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(0).numeros.toString());
-    assertEquals("[707, Dra. Ana Conceição, Zita \"Zi\" Lopes]", nomes(x).toString());
-    long antes = Falsa.id; assertEquals(3, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
+    assertEquals(6, Conta.atualizar(x)); assertEquals("707", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(1).nome); assertEquals("[91 2, 213]", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(0).numeros.toString());
+    assertEquals("[707, Dra. Ana Conceição, Novo Amigo, Oficina, Lda, Rui <b>, Zita \"Zi\" Lopes]", nomes(x).toString());
+    long antes = Falsa.id; assertEquals(6, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
     c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
-    tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 3, Falsa.raw.size());
+    tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 6, Falsa.raw.size());
     try { Conta.atualizar(x); fail(); } catch (Conta.Erro e) { assertEquals("FORA", e.codigo); }
   }
 

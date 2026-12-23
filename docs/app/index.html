@@ -38,15 +38,15 @@ summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{marg
 <label class="b" for="fich" id="escolher">Escolher o ficheiro e enviar</label><input type="file" id="fich">
 <p style="margin:0">Só seguem os nomes e os números. Ficam na tua conta, e o rádio vai lá buscá-los sozinho.</p></div>
 <details class="c"><summary>Sincronizar sozinho</summary>
-<p>Montas um atalho uma vez, em uns 10 minutos, e não voltas a exportar nada. Os botões azuis copiam o texto. Alguns nomes podem mudar um pouco no teu iPhone.</p>
+<p>Primeiro envia o ficheiro com todos, aqui em cima. Depois montas um atalho, em uns 10 minutos, e ele envia sozinho os que adicionares ou mudares. Os botões azuis copiam o texto. Alguns nomes podem mudar um pouco no teu iPhone.</p>
 <h3>Criar o atalho</h3>
 <p>Abre a app <b>Atalhos</b>, toca em <b>+</b> e dá-lhe o nome <b>Alô</b>. Junta estas 6 ações, por esta ordem:</p>
 <ol>
-<li><b>Procurar contactos.</b> Deixa sem filtros e sem limite.</li>
+<li><b>Procurar contactos.</b> Sem filtros. Ordena por <b>Data de alteração</b>, do mais recente para o mais antigo, e liga o <b>Limite</b> em <b>50</b>.</li>
 <li><b>Repetir com todos.</b> Tem de dizer que repete com <b>Contactos</b>.</li>
 <li><b>Texto</b>, arrastado para <b>dentro</b> da repetição. Tem duas linhas:
-<br>1.ª: escreve <button class="m" data-copia="@@">@@</button> e, logo a seguir, a variável <b>Item repetido</b>. Toca nela e escolhe <b>Nome</b>.
-<br>2.ª: outra vez <b>Item repetido</b>, mas com <b>Números de telefone</b>.</li>
+<br>1.ª: escreve <button class="m" data-copia="@@">@@</button> e, logo a seguir, a variável <b>Elemento da repetição</b>. Toca nela e escolhe <b>Nome próprio</b>. Põe um <b>espaço</b> e junta outra, com <b>Apelido</b>.
+<br>2.ª: outra vez o elemento, mas com <b>Números de telefone</b>.</li>
 <li><b>Obter conteúdo de URL</b>, já <b>fora</b> da repetição. No URL cola o <button class="m" data-copia="entrada">endereço 1</button>. Abre as opções e muda o método para <b>POST</b>.</li>
 <li><b>Obter valor do dicionário.</b> A chave é <button class="m" data-copia="id_token">id_token</button>, do <b>Conteúdo do URL</b>.</li>
 <li><b>Obter conteúdo de URL</b>, outra vez. No URL cola o <button class="m" data-copia="destino">endereço 2</button> e muda o método para <b>PATCH</b>.
@@ -57,6 +57,7 @@ summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{marg
 <p>Toca em ▶ e escolhe <b>Permitir sempre</b> em tudo o que perguntar. Volta aqui e toca em <b>Ver se chegou</b>.</p>
 <button class="b" id="ver">Ver se chegou</button>
 <h3>Correr sozinho</h3>
+<p>Contactos que apagares, ou cujo único número trocares, continuam a aparecer como estavam. Para acertar tudo, envia outra vez o ficheiro.</p>
 <p>Em Atalhos › <b>Automatização</b> › <b>+</b> › <b>App</b>, escolhe <b>Contactos</b> e <b>Telefone</b>, marca <b>É fechada</b> e <b>Executar imediatamente</b>. Depois escolhe o atalho <b>Alô</b>.</p>
 <p style="margin:0">O endereço 1 dá acesso à tua conta do Norteo. Não partilhes este atalho nem imagens dele com ninguém.</p></details>
 <input id="procura" type="search" placeholder="Procurar" aria-label="Procurar" hidden>

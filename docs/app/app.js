@@ -19,7 +19,10 @@ function desenhar(){
     const l=document.createElement("li");for(const x of [c[0],c[1].map(y=>y[0]).join(", ")]){const s=document.createElement("span");s.textContent=x;l.append(s)}return l}));
 }
 function ecra(){const d=!!conta.quem();$("login").hidden=d;$("dentro").hidden=!d}
-async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);lista=r?.lista||[];mostrar(r?.quando);avisar("Sessão de "+conta.quem())}
+async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);
+  // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
+  else if(r.mudou)await conta.enviar(r.lista);
+  lista=r?.lista||[];mostrar(r?.quando);avisar("Sessão de "+conta.quem())}
 const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir()},"A entrar…")};
 $("login").onsubmit=e=>{e.preventDefault();login(false)};
 $("nova").onclick=()=>login(true);

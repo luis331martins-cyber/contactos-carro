@@ -1,3 +1,4 @@
+import {juntar} from "./juntar.js";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -46,12 +47,14 @@ export function sair(){s=null;bilhete="";ate=0;guardar()}
 /* O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */
 export const doTexto=x=>("\n"+x).split("\n@@").slice(1).map(c=>{const l=c.split(/\r?\n/).map(y=>y.trim()),n=l.slice(1).filter(y=>/\d/.test(y));return [l[0]||n[0],n.map(y=>[y,2])]}).filter(c=>c[1].length).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
 /* Vão para o atalho. A entrada dá acesso à conta: é para guardar como uma palavra-passe.
-   O destino só mexe nestes dois campos, por isso o documento já tem de existir (abrir() trata disso). */
+   O destino só mexe no texto: a lista completa, em contactos, fica como está. O documento já tem de existir (abrir() trata disso). */
 export const entrada=()=>`${B.token}/v1/token?key=${CHAVE}&grant_type=refresh_token&refresh_token=${encodeURIComponent(s.renovar)}`;
-export const destino=()=>`${B.dados}/v1/${RAIZ}/households/${s.codigo}/files/contactos?updateMask.fieldPaths=texto&updateMask.fieldPaths=contactos`;
-/* {lista,quando} ou null se ainda não há nada. lista: [[nome,[[número,tipo],…]],…] */
+export const destino=()=>`${B.dados}/v1/${RAIZ}/households/${s.codigo}/files/contactos?updateMask.fieldPaths=texto`;
+/* {lista,quando,mudou} ou null se ainda não há nada. mudou: o atalho trouxe algo que falta na lista completa. lista: [[nome,[[número,tipo],…]],…] */
 export async function ler(){
-  try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields;return {lista:f.texto?doTexto(f.texto.stringValue):JSON.parse(f.contactos.stringValue),quando:new Date(d.updateTime)}}
+  try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields,base=f.contactos?JSON.parse(f.contactos.stringValue):[];
+    const lista=(f.texto?juntar(base,doTexto(f.texto.stringValue)):base).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
+    return {lista,mudou:!!f.contactos&&JSON.stringify(lista)!==JSON.stringify(base),quando:new Date(d.updateTime)}}
   catch(e){if(e.estado===404)return null;throw e}
 }
 export async function enviar(lista){

@@ -64,9 +64,7 @@ final class Conta {
       JSONObject d;
       try { d = pedir(dados + RAIZ + "households/" + codigo + "/files/contactos", j.getString("id_token"), null, null); }
       catch (Erro e) { if (e.estado == 404) return -1; throw e; }
-      boolean texto = d.getJSONObject("fields").has("texto");
-      if (texto) l = doTexto(campo(d, "texto"));
-      JSONArray a = texto ? new JSONArray() : new JSONArray(campo(d, "contactos"));
+      JSONArray a = d.getJSONObject("fields").has("contactos") ? new JSONArray(campo(d, "contactos")) : new JSONArray();
       for (int i = 0; i < a.length(); i++) {
         Contacto x = new Contacto();
         x.nome = a.getJSONArray(i).getString(0);
@@ -74,6 +72,7 @@ final class Conta {
         for (int k = 0; k < t.length(); k++) { x.numeros.add(t.getJSONArray(k).getString(0)); x.tipos.add(t.getJSONArray(k).getInt(1)); }
         if (!x.numeros.isEmpty()) l.add(x);
       }
+      if (d.getJSONObject("fields").has("texto")) l = Juntar.juntar(l, doTexto(campo(d, "texto")));
     } catch (JSONException | IOException e) { throw new Erro("RESPOSTA", 0); }
     if (l.isEmpty()) return -1;
     try { Leitura.guardar(c, l); } catch (Exception e) { throw new Erro("GRAVAR", 0); }
