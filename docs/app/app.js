@@ -9,20 +9,28 @@ async function ocupar(f,texto){document.querySelectorAll("button").forEach(b=>b.
 const simples=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
 function mostrar(quando){
   const n=lista.length;
-  $("estado").textContent=n?n+(n===1?" contacto na conta":" contactos na conta"):"Ainda não enviaste contactos";
-  $("quando").textContent=n&&quando?"Atualizados em "+quando.toLocaleString("pt-PT",{dateStyle:"long",timeStyle:"short"}):"";
+  $("estado").textContent=n?n+(n===1?" contacto":" contactos"):"Ainda não enviaste contactos.";
+  $("primeiro").hidden=!!n;$("quando").textContent=n&&quando?"Contactos atualizados em "+quando.toLocaleString("pt-PT",{dateStyle:"long",timeStyle:"short"}):"";
   $("procura").hidden=$("apagar").hidden=!n;desenhar();
 }
 function desenhar(){
   const q=simples($("procura").value.trim());
-  $("lista").replaceChildren(...lista.filter(c=>!q||simples(c[0]).includes(q)||c[1].some(x=>x[0].replace(/\s/g,"").includes(q))).slice(0,200).map(c=>{
+  $("lista").replaceChildren(...lista.filter(c=>!q||simples(c[0]).includes(q)||c[1].some(x=>x[0].replace(/\s/g,"").includes(q))).map(c=>{
     const l=document.createElement("li");for(const x of [c[0],c[1].map(y=>y[0]).join(", ")]){const s=document.createElement("span");s.textContent=x;l.append(s)}return l}));
 }
-function ecra(){const d=!!conta.quem();$("login").hidden=d;$("dentro").hidden=!d}
+let nasDefinicoes=false;
+function ecra(def=nasDefinicoes){
+  const d=!!conta.quem();nasDefinicoes=d&&def;
+  $("login").hidden=d;$("dentro").hidden=!d;$("contactos").hidden=nasDefinicoes;$("definicoes").hidden=$("voltar").hidden=!nasDefinicoes;$("roda").hidden=!d||nasDefinicoes;
+  $("titulo").textContent=nasDefinicoes?"Definições":"Alô";
+}
+const ir=def=>{avisar("");ecra(def);scrollTo(0,0)};
+$("roda").onclick=()=>ir(true);$("voltar").onclick=()=>ir(false);
+$("primeiro").onclick=()=>{ir(true);$("ficheiro").open=true};
 async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);
   // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
   else if(r.mudou)await conta.enviar(r.lista);
-  lista=r?.lista||[];mostrar(r?.quando);avisar("Sessão de "+conta.quem())}
+  lista=r?.lista||[];mostrar(r?.quando);$("sessao").textContent=conta.quem();avisar("")}
 const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir()},"A entrar…")};
 $("login").onsubmit=e=>{e.preventDefault();login(false)};
 $("nova").onclick=()=>login(true);
@@ -30,12 +38,12 @@ $("esqueci").onclick=()=>{const m=$("nome").value;if(!m.includes("@"))return avi
 $("fich").onchange=()=>{const f=$("fich").files[0];if(f)ocupar(async()=>{
   const l=vcard(await f.text());$("fich").value="";
   if(!l.length)return avisar("Esse ficheiro não tem contactos com número. Escolhe o que exportaste da app Contactos.");
-  await conta.enviar(l);lista=l;mostrar(new Date());avisar("Feito! O rádio atualiza-se sozinho quando tiver internet.")},"A enviar…")};
+  await conta.enviar(l);lista=l;mostrar(new Date());ir(false);avisar("Feito! O rádio atualiza-se sozinho quando tiver internet.")},"A enviar…")};
 document.querySelectorAll("[data-copia]").forEach(b=>b.onclick=async()=>{
   const q=b.dataset.copia,antes=b.textContent;
   try{await navigator.clipboard.writeText(q==="entrada"?conta.entrada():q==="destino"?conta.destino():q);b.textContent="Copiado";setTimeout(()=>b.textContent=antes,1500)}
   catch(e){avisar("O iPhone não deixou copiar. Tenta outra vez.")}});
-$("ver").onclick=()=>ocupar(async()=>{await abrir();document.querySelector("details").open=false;scrollTo(0,0)},"A ver…");
+$("ver").onclick=()=>ocupar(async()=>{await abrir();ir(false)},"A ver…");
 $("procura").oninput=desenhar;
 $("sair").onclick=()=>{conta.sair();lista=[];ecra();avisar("Sessão terminada. Os contactos continuam na conta.")};
 $("apagar").onclick=()=>{
