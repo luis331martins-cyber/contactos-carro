@@ -199,13 +199,15 @@ public class EcraTeste {
       // sem autorização, leva às definições
       Shadows.shadowOf(x.getPackageManager()).setCanRequestPackageInstalls(false); tocar(igual);
       assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Shadows.shadowOf(a).getNextStartedActivity().getAction());
-      Shadows.shadowOf(x.getPackageManager()).setCanRequestPackageInstalls(true);
+      Shadows.shadowOf(x.getPackageManager()).setCanRequestPackageInstalls(true); c.pause().resume(); ate(() -> "Já tens a versão mais recente.".equals(ShadowToast.getTextOfLatestToast())); ate(() -> ecra().contains(igual)); ShadowToast.reset();
       tocar(igual); ate(() -> ecra().contains(igual)); ate(() -> "Já tens a versão mais recente.".equals(ShadowToast.getTextOfLatestToast()));
       // anunciada uma versão, mas o ficheiro ainda é o antigo: não instala
       json[0] = "{\"codigo\":" + (real + 1) + ",\"nome\":\"9.9\"}";
-      c.destroy(); abrir(); ate(() -> ecra().contains("Instalar a versão nova (9.9)")); assertEquals("ao abrir só avisa", 0, x.getPackageManager().getPackageInstaller().getMySessions().size());
+      c.destroy(); abrir(); ate(() -> ecra().contains("Instalar a versão nova (9.9)")); assertTrue(janela(), janela().contains("Alô 9.9")); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "balao"); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); esperar(); assertEquals("ao abrir só avisa", 0, x.getPackageManager().getPackageInstaller().getMySessions().size());
       tocar("Instalar a versão nova (9.9)"); ate(() -> String.valueOf(ShadowToast.getTextOfLatestToast()).startsWith("Não deu para descarregar"));
       assertEquals(0, x.getPackageManager().getPackageInstaller().getMySessions().size());
+      // o "Atualizar" do aviso faz o mesmo que o botão
+      ShadowToast.reset(); c.destroy(); abrir(); ate(() -> ecra().contains("Instalar a versão nova (9.9)")); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); ate(() -> String.valueOf(ShadowToast.getTextOfLatestToast()).startsWith("Não deu para descarregar"));
       // a app instalada é mais antiga do que a publicada: descarrega e entrega ao Android
       json[0] = "{\"codigo\":" + real + ",\"nome\":\"9.9\"}";
       Shadows.shadowOf(x.getPackageManager()).getInternalMutablePackageInfo(x.getPackageName()).setLongVersionCode(real - 1);

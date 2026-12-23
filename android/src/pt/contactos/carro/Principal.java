@@ -216,7 +216,6 @@ public class Principal extends Activity {
     atualizar();
     IntentFilter r = new IntentFilter(Versao.RESULTADO);
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(instalador, r, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(instalador, r);
-    verVersao(true);
   }
 
   // ---- páginas ----
@@ -783,6 +782,27 @@ public class Principal extends Activity {
     }
   };
 
+  private long vistoEm;
+  private int calada;
+  private boolean esperaAutorizacao;
+
+  @Override protected void onResume() {
+    super.onResume();
+    // voltou das definições com a autorização dada: segue sem novo toque
+    if (esperaAutorizacao) { esperaAutorizacao = false; if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) { verVersao(false); return; } }
+    if (System.currentTimeMillis() - vistoEm < 60000) return;
+    vistoEm = System.currentTimeMillis();
+    verVersao(true);
+  }
+
+  /** O mesmo aviso do Norteo e da OnAir. "Agora não" cala-o para essa versão até a app ser reaberta. */
+  private void haNova(final Versao v) {
+    if (v.codigo == calada || isFinishing() || isDestroyed()) return;
+    calada = v.codigo;
+    aumentar(new AlertDialog.Builder(this).setTitle("Há uma versão nova").setMessage("Alô " + v.nome + ". Demora só uns segundos.")
+        .setPositiveButton("Atualizar", (d, i) -> atualizarApp()).setNegativeButton("Agora não", null).show());
+  }
+
   /** Ao abrir, só avisa; instalar é sempre a pedido. */
   private void verVersao(final boolean sozinha) {
     if (aInstalar) return;
@@ -805,7 +825,7 @@ public class Principal extends Activity {
         if (!sozinha) aInstalar = false;
         else if (aInstalar) return;
         versao.setText(nova == null ? "Atualizar a app (" + Versao.minha(c).versionName + ")" : "Instalar a versão nova (" + nova.nome + ")");
-        if (sozinha && nova != null) Toast.makeText(c, "Há uma versão nova do Alô. Está em iPhone › Instalar a versão nova.", Toast.LENGTH_LONG).show();
+        if (sozinha && nova != null) haNova(nova);
         if (!sozinha && mensagem != null) Toast.makeText(c, mensagem, Toast.LENGTH_LONG).show();
       });
     }).start();
@@ -813,7 +833,8 @@ public class Principal extends Activity {
 
   private void atualizarApp() {
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-      Toast.makeText(this, "Autoriza o Alô a instalar, volta atrás e toca outra vez.", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, "Autoriza o Alô a instalar e volta atrás.", Toast.LENGTH_LONG).show();
+      esperaAutorizacao = true;
       try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
       catch (RuntimeException e) { avisar("Falta uma autorização", "Nas definições do rádio, deixa o Alô instalar aplicações desconhecidas."); }
       return;

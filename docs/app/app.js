@@ -1,5 +1,5 @@
-import * as conta from "./conta.js?v=4";
-import {vcard} from "./vcard.js";
+import * as conta from "./conta.js?v=5";
+import {vcard} from "./vcard.js?v=5";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
@@ -60,7 +60,7 @@ document.querySelectorAll("[data-t]").forEach(b=>{
   if(b.dataset.t==="0"){b.onpointerdown=()=>{feito=false;longo=setTimeout(()=>{feito=true;marcar(marcado+"+")},500)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(longo);b.oncontextmenu=e=>e.preventDefault()}
   b.onclick=()=>{if(feito){feito=false;return}marcar(marcado+b.dataset.t)}});
 $("apaga").onclick=()=>marcar(marcado.slice(0,-1));
-$("atualizar").onclick=()=>ocupar(async()=>{await abrir();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");
+$("atualizar").onclick=async()=>{$("atualizar").classList.add("roda");await ocupar(async()=>{await abrir();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");$("atualizar").classList.remove("roda")};
 $("primeiro").onclick=()=>{ir("definicoes");$("ficheiro").open=true};
 async function abrir(primeira){ecra();if(!conta.quem())return;await fila;const r=await conta.ler();if(!r)await conta.enviar([]);
   // passa os recentes para a lista completa, para não se perderem quando saírem dos últimos 50
@@ -84,4 +84,42 @@ $("sair").onclick=()=>{conta.sair();lista=[];favs=[];marcar("");mostrar();ecra("
 $("apagar").onclick=()=>{
   if(Date.now()-apagarJa>6000){apagarJa=Date.now();$("apagar").textContent="Toca outra vez para apagar";setTimeout(()=>$("apagar").textContent="Apagar os contactos da conta",6000);return}
   ocupar(async()=>{await conta.apagar();lista=[];favs=[];mostrar();avisar("Apagados da conta. No rádio e no iPhone não mudou nada.")},"A apagar…")};
+/* ---------- versão nova, como no Norteo e na OnAir ---------- */
+const VERSAO="alo-v5", nr=v=>v.replace("alo-v","");
+$("versao").textContent="Versão "+nr(VERSAO);
+async function publicada(){
+  const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);
+  const v=/VERSION="(alo-v\d+)"/.exec(await r.text())?.[1];if(!v)throw new Error("versao");return v;
+}
+/* Instala os ficheiros novos todos e só depois recarrega, para não misturar versões */
+async function instalar(){
+  await fila;
+  const r=await navigator.serviceWorker?.getRegistration();
+  if(r){
+    await r.update();const n=r.installing||r.waiting;
+    if(n&&n.state!=="activated")await new Promise((ok,mal)=>{const t=setTimeout(()=>mal(new Error("tempo")),45000);const ve=()=>{if(n.state==="activated"){clearTimeout(t);ok()}else if(n.state==="redundant"){clearTimeout(t);mal(new Error("falhou"))}};n.addEventListener("statechange",ve);ve()});
+  }
+  location.reload();
+}
+async function porAtualizar(b,dizer){
+  b.disabled=true;dizer("A atualizar…");
+  try{await instalar()}catch(e){dizer("Não consegui atualizar. Vê se tens rede e tenta outra vez.");b.disabled=false}
+}
+$("datualizar").onclick=async()=>{
+  const b=$("datualizar"),dizer=t=>$("versao").textContent=t;b.disabled=true;dizer("A procurar…");
+  try{if(await publicada()===VERSAO){dizer(`Versão ${nr(VERSAO)}. Já tens a mais recente.`);b.disabled=false;return}}
+  catch(e){dizer("Não consegui ver se há versão nova. Vê se tens rede.");b.disabled=false;return}
+  porAtualizar(b,dizer);
+};
+/* "Agora não" cala o balão para essa versão; fica o pontinho nas Definições */
+let vistoEm=0,calada="";const separador=document.querySelector("[data-pagina=definicoes]");
+$("novidade").onclick=()=>{$("bdepois").hidden=true;porAtualizar($("novidade"),t=>$("btexto").textContent=t).then(()=>$("bdepois").hidden=false)};
+$("bdepois").onclick=async()=>{$("balao").hidden=true;try{calada=await publicada()}catch(e){}};
+async function haNova(){
+  if(document.hidden||Date.now()-vistoEm<15e3||$("novidade").disabled)return;
+  vistoEm=Date.now();
+  try{const v=await publicada(),ha=v!==VERSAO;separador.classList.toggle("nova",ha);$("balao").hidden=!ha||v===calada}catch(e){vistoEm=0}
+}
+setTimeout(haNova,2000);document.addEventListener("visibilitychange",haNova);addEventListener("pageshow",haNova);addEventListener("online",haNova);setInterval(haNova,6e4);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 abrir(true).catch(falhou);
