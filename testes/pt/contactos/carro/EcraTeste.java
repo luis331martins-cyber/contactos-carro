@@ -186,13 +186,14 @@ public class EcraTeste {
     b.attachInterface(null, "android.car.server.ICarService"); ServicoDoRadio.nosTestes = b;
     try {
       // só depois de a chamada começar, e uma única vez, mesmo quando atendem
-      estadoDoRadio(3); ligarAoPrimeiro(l); passar(4); assertEquals("[]", r.toString()); estadoDoRadio(4); assertEquals("[]", r.toString()); passar(3); estadoDoRadio(6); passar(20);
+      estadoDoRadio(3); ligarAoPrimeiro(l); passar(4); assertEquals("[]", r.toString()); estadoDoRadio(4); assertEquals("[]", r.toString()); passar(1); estadoDoRadio(6); passar(20);
       assertEquals("[6 request.bt.voice_switch 00null00 1 0]", r.toString()); assertTrue(a.relatorio(), a.relatorio().contains("o rádio deixa; última vez: pedido enviado"));
       // desligaram antes de o som abrir, ou a chamada não saiu daqui: não mexe
       estadoDoRadio(3); ligarAoPrimeiro(l); estadoDoRadio(4); estadoDoRadio(3); passar(5); estadoDoRadio(5); estadoDoRadio(6); passar(5); assertEquals(1, r.size());
       estadoDoRadio(3); tocar("Som das chamadas"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "som");
-      Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(5); assertEquals("desligado", 1, r.size());
-    } finally { ServicoDoRadio.nosTestes = null; Leitura.notas(x).edit().remove("som_no_carro").commit(); }
+      Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(3); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(2); assertEquals("ainda não", 1, r.size()); passar(1); assertEquals("2,5 s", 2, r.size());
+      estadoDoRadio(3); tocar("Som das chamadas"); Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(4); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(5); assertEquals("desligado", 2, r.size());
+    } finally { ServicoDoRadio.nosTestes = null; Leitura.notas(x).edit().remove("som_espera").commit(); }
   }
 
   private Intent ligarAoPrimeiro(ListView l) throws Exception {
