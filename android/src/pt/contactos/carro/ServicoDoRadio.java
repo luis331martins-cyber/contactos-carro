@@ -7,6 +7,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.IBinder;
+import android.os.Parcel;
 
 /**
  * O serviço do fabricante que fala com o iPhone nestes rádios (android.car.service.bt).
@@ -34,6 +36,31 @@ final class ServicoDoRadio {
   }
 
   static void ligar(Context c, String limpo) { c.sendBroadcast(new Intent(LIGAR, Uri.fromParts("tel", limpo, null)).setPackage(PACOTE)); }
+
+  private static final String CENTRAL = "android.car.server.ICarService";
+  static final String TROCAR_SOM = "request.bt.voice_switch";
+  static IBinder nosTestes;
+
+  /** A central do fabricante, por onde passam os botões do ecrã de chamada. null se este rádio não a tiver ou não a deixar usar. */
+  static IBinder central() {
+    try {
+      IBinder b = nosTestes != null ? nosTestes : (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "car");
+      return b != null && CENTRAL.equals(b.getInterfaceDescriptor()) ? b : null;
+    } catch (Exception e) { return null; }
+  }
+
+  /** O mesmo que tocar nas duas setas do ecrã de chamada: o rádio larga o som, e o iPhone passa-o para o Bluetooth do carro. Tocar outra vez desfaz. */
+  static boolean trocarSom() {
+    IBinder b = central();
+    if (b == null) return false;
+    Parcel p = Parcel.obtain();
+    try {
+      p.writeInterfaceToken(CENTRAL);
+      p.writeString(TROCAR_SOM); p.writeInt(0); p.writeInt(0); p.writeString(null); p.writeInt(0); p.writeInt(0);
+      return b.transact(6, p, null, IBinder.FLAG_ONEWAY);
+    } catch (Exception e) { return false; }
+    finally { p.recycle(); }
+  }
 
   static void ouvir(Context c, BroadcastReceiver r) {
     if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, new IntentFilter(ESTADO), Context.RECEIVER_EXPORTED);

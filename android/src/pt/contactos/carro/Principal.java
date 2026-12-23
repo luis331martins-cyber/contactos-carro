@@ -402,6 +402,7 @@ public class Principal extends Activity {
     LinearLayout g = grupo(l);
     versao = linha(g, "Atualizar a app (" + Versao.minha(this).versionName + ")", v -> atualizarApp());
     linha(g, "App que faz a chamada", v -> escolherAppDeChamadas());
+    linha(g, "Som das chamadas", v -> escolherSom());
     linha(g, "Estudar o Bluetooth do rádio", v -> estudar());
     linha(g, "Diagnóstico", v -> diagnostico());
     receber = linha(g, "Receber por Wi-Fi", v -> abrirRecebedor());
@@ -654,7 +655,7 @@ public class Principal extends Activity {
     largarChamada();
     chamada = new BroadcastReceiver() {
       @Override public void onReceive(Context c, Intent i) {
-        if (i.getIntExtra("current_state", 0) >= ServicoDoRadio.A_CHAMAR) largarChamada();
+        if (i.getIntExtra("current_state", 0) >= ServicoDoRadio.A_CHAMAR) { largarChamada(); if (somNoCarro()) { relogio.removeCallbacks(passarSom); relogio.postDelayed(passarSom, 2500); } }
       }
     };
     ServicoDoRadio.ouvir(this, chamada);
@@ -662,6 +663,22 @@ public class Principal extends Activity {
     ServicoDoRadio.ligar(this, n);
     Toast.makeText(this, "A ligar pelo iPhone…", Toast.LENGTH_LONG).show();
     return true;
+  }
+
+  private boolean somNoCarro() { return Leitura.notas(this).getBoolean("som_no_carro", true); }
+
+  /** Uma vez por chamada, e só nas que saem daqui. Espera um pouco, porque antes disso o iPhone ainda não abriu o som e a troca não apanhava nada. */
+  private final Runnable passarSom = () -> {
+    if (ServicoDoRadio.estado(this) < ServicoDoRadio.A_CHAMAR) return;
+    boolean foi = ServicoDoRadio.trocarSom();
+    Leitura.notas(this).edit().putString("som", foi ? "pedido enviado" : "o rádio não deixou").apply();
+    if (!foi) Toast.makeText(this, "Não consegui passar o som para o carro. Toca nas duas setas.", Toast.LENGTH_LONG).show();
+  };
+
+  private void escolherSom() {
+    new AlertDialog.Builder(this).setTitle("Som das chamadas feitas no Alô")
+        .setSingleChoiceItems(new String[] {"Passar logo para o Bluetooth do carro", "Deixar no rádio"}, somNoCarro() ? 0 : 1, (x, i) -> { Leitura.notas(this).edit().putBoolean("som_no_carro", i == 0).apply(); x.dismiss(); })
+        .setNegativeButton("Fechar", null).show();
   }
 
   private void largarChamada() {
@@ -971,6 +988,7 @@ public class Principal extends Activity {
       List<PhoneAccountHandle> t = telefones();
       s.append(iphone() == null && ServicoDoRadio.ha(this) ? "Ligação direta pelo iPhone: sim, pelo serviço do rádio (estado " + ServicoDoRadio.estado(this) + ")\n" : iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
       for (PhoneAccountHandle h : t) s.append("  linha: ").append(h.getComponentName().flattenToShortString()).append("\n");
+      if (ServicoDoRadio.ha(this)) s.append("Passar o som para o carro: ").append(somNoCarro() ? "ligado" : "desligado").append(ServicoDoRadio.central() != null ? ", o rádio deixa" : ", o rádio não deixa").append("; última vez: ").append(Leitura.notas(this).getString("som", "nunca")).append("\n");
       Map<String, String> m = appsDeTelefone();
       if (m.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
       for (Map.Entry<String, String> e : m.entrySet()) s.append(nomeDaApp(e.getKey())).append(" (").append(e.getKey()).append("): ").append(e.getValue().isEmpty() ? "só abre" : "aceita números").append("\n");

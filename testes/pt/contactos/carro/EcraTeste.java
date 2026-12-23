@@ -174,6 +174,27 @@ public class EcraTeste {
     Leitura.notas(x).edit().remove("app_que_liga").commit();
   }
 
+  @Test public void somPassaParaOCarro() throws Exception {
+    Context x = RuntimeEnvironment.getApplication(); Leitura.gravar(x, "BEGIN:VCARD\nFN:Ana\nTEL:912345678\nEND:VCARD\n".getBytes());
+    abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar(ServicoDoRadio.PACOTE, "Serviço", null);
+    ListView l = null; for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof ListView) l = (ListView) v;
+    // sem central: a chamada segue na mesma e avisa
+    estadoDoRadio(3); ligarAoPrimeiro(l); estadoDoRadio(4); passar(4); assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("duas setas")); assertTrue(a.relatorio(), a.relatorio().contains("o rádio não deixa; última vez: o rádio não deixou"));
+    final List<String> r = new ArrayList<>();
+    android.os.Binder b = new android.os.Binder() { @Override protected boolean onTransact(int c, android.os.Parcel p, android.os.Parcel q, int f) {
+      p.enforceInterface("android.car.server.ICarService"); r.add(c + " " + p.readString() + " " + p.readInt() + p.readInt() + p.readString() + p.readInt() + p.readInt() + " " + f + " " + p.dataAvail()); return true; } };
+    b.attachInterface(null, "android.car.server.ICarService"); ServicoDoRadio.nosTestes = b;
+    try {
+      // só depois de a chamada começar, e uma única vez, mesmo quando atendem
+      estadoDoRadio(3); ligarAoPrimeiro(l); passar(4); assertEquals("[]", r.toString()); estadoDoRadio(4); assertEquals("[]", r.toString()); passar(3); estadoDoRadio(6); passar(20);
+      assertEquals("[6 request.bt.voice_switch 00null00 1 0]", r.toString()); assertTrue(a.relatorio(), a.relatorio().contains("o rádio deixa; última vez: pedido enviado"));
+      // desligaram antes de o som abrir, ou a chamada não saiu daqui: não mexe
+      estadoDoRadio(3); ligarAoPrimeiro(l); estadoDoRadio(4); estadoDoRadio(3); passar(5); estadoDoRadio(5); estadoDoRadio(6); passar(5); assertEquals(1, r.size());
+      estadoDoRadio(3); tocar("Som das chamadas"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "som");
+      Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1); esperar(); ligarAoPrimeiro(l); estadoDoRadio(4); passar(5); assertEquals("desligado", 1, r.size());
+    } finally { ServicoDoRadio.nosTestes = null; Leitura.notas(x).edit().remove("som_no_carro").commit(); }
+  }
+
   private Intent ligarAoPrimeiro(ListView l) throws Exception {
     while (Shadows.shadowOf(a).getNextStartedActivity() != null) { }
     Shadows.shadowOf(l).performItemClick(0); esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
