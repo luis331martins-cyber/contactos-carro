@@ -1,0 +1,177 @@
+package pt.contactos.carro;
+
+import static org.junit.Assert.*;
+import android.app.AlertDialog;
+import android.bluetooth.*;
+import android.content.*;
+import android.database.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.provider.ContactsContract;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+import org.robolectric.shadows.*;
+import org.robolectric.android.controller.ActivityController;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE, qualifiers = "w1024dp-h600dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class EcraTeste {
+  /** Agenda do Android em memória, só com o que a app usa. */
+  public static class Falsa extends ContentProvider {
+    static final Map<Long, ContentValues> raw = new TreeMap<>(); static final List<ContentValues> data = new ArrayList<>();
+    static long id; static int falhaAos = -1;
+    static void limpar() { raw.clear(); data.clear(); id = 0; falhaAos = -1; }
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri u) { return null; }
+    @Override public synchronized Uri insert(Uri u, ContentValues v) {
+      if (u.getPath().startsWith("/raw_contacts")) { if (raw.size() == falhaAos) throw new IllegalStateException("cheio"); raw.put(++id, new ContentValues(v)); return ContentUris.withAppendedId(u, id); }
+      assertTrue(raw.containsKey(v.getAsLong("raw_contact_id"))); data.add(new ContentValues(v)); return ContentUris.withAppendedId(u, data.size());
+    }
+    @Override public synchronized int delete(Uri u, String s, String[] a) {
+      int n = 0;
+      for (Iterator<Map.Entry<Long, ContentValues>> i = raw.entrySet().iterator(); i.hasNext(); ) {
+        Map.Entry<Long, ContentValues> e = i.next(); String o = e.getValue().getAsString("sourceid");
+        if (o == null || !o.startsWith(a[0].replace("%", "")) || a.length > 1 && o.startsWith(a[1].replace("%", ""))) continue;
+        final Long k = e.getKey(); i.remove(); n++; data.removeIf(d -> d.getAsLong("raw_contact_id").equals(k)); // a chave lê-se antes: remove() pode reutilizar o nó
+      }
+      return n;
+    }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+    @Override public synchronized Cursor query(Uri u, String[] p, String s, String[] a, String o) {
+      MatrixCursor c = new MatrixCursor(p);
+      if (u.getPath().startsWith("/raw_contacts")) { for (ContentValues v : raw.values()) c.addRow(new Object[] {v.getAsString("account_type"), v.getAsString("sourceid")}); return c; }
+      TreeMap<String, String> l = new TreeMap<>();
+      for (ContentValues v : data) if (v.getAsString("mimetype").endsWith("phone_v2")) for (ContentValues n : data)
+        if (n.getAsString("mimetype").endsWith("/name") && n.getAsLong("raw_contact_id").equals(v.getAsLong("raw_contact_id"))) l.put(n.getAsString("data1") + "|" + v.getAsString("data1"), "");
+      for (String k : l.keySet()) c.addRow(k.split("\\|"));
+      return c;
+    }
+  }
+
+  ActivityController<Principal> c; Principal a;
+  @Before public void antes() {
+    Falsa.limpar();
+    Robolectric.setupContentProvider(Falsa.class, ContactsContract.AUTHORITY);
+    Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS", "android.permission.BLUETOOTH_CONNECT");
+  }
+  @After public void depois() { if (c != null) c.destroy(); }
+  void abrir() throws Exception { c = Robolectric.buildActivity(Principal.class).setup(); a = c.get(); esperar(); }
+  static void esperar() throws Exception { for (int i = 0; i < 12; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } }
+  static List<View> vistas(View v) { List<View> l = new ArrayList<>(); l.add(v); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) l.addAll(vistas(((ViewGroup) v).getChildAt(i))); return l; }
+  void tocar(String s) throws Exception { for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof Button && ((Button) v).getText().toString().equals(s)) { assertTrue(v.performClick()); esperar(); return; } fail(s); }
+  String ecra() { StringBuilder s = new StringBuilder(); for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof TextView) s.append(((TextView) v).getText()).append("\n"); return s.toString(); }
+  static String janela() { AlertDialog d = ShadowAlertDialog.getLatestAlertDialog(); return ((TextView) d.findViewById(android.R.id.message)).getText().toString(); }
+  static void foto(View v, String nome) throws Exception {
+    String pasta = System.getProperty("fotos"); if (pasta == null) return;
+    Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888); v.draw(new Canvas(b));
+    try (OutputStream o = new FileOutputStream(new File(pasta, nome + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+  }
+  static List<Contacto> gente(int n, String nome) {
+    StringBuilder s = new StringBuilder();
+    for (int i = 0; i < n; i++) s.append("BEGIN:VCARD\nFN:").append(nome).append(' ').append(i).append("\nTEL;TYPE=CELL:91000").append(1000 + i).append("\nEND:VCARD\n");
+    return VCard.ler(s.toString().getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test public void vazioEDiagnostico() throws Exception {
+    abrir();
+    assertTrue(ecra(), ecra().contains("estão vazios")); foto(a.getWindow().getDecorView(), "vazio");
+    tocar("Diagnóstico");
+    assertTrue(janela(), janela().contains("Vazios.")); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "diagnostico");
+  }
+
+  @Test public void gravarSubstituirProcurar() throws Exception {
+    ContentValues alheio = new ContentValues(); alheio.put("account_type", "com.google"); Falsa.raw.put(++Falsa.id, alheio);
+    Agenda g = new Agenda(RuntimeEnvironment.getApplication().getContentResolver());
+    g.substituir(gente(700, "Antigo")); Thread.sleep(5);
+    assertEquals(701, Falsa.raw.size());
+    Falsa.falhaAos = 1000;
+    try { g.substituir(gente(700, "Falha")); fail(); } catch (Exception e) { /* esperado */ }
+    assertEquals(700, g.lista().size()); assertTrue(g.lista().get(0)[0].startsWith("Antigo"));
+    Falsa.falhaAos = -1; Thread.sleep(5);
+    g.substituir(gente(650, "João"));
+    assertEquals(650, g.lista().size()); assertEquals(651, Falsa.raw.size());
+    assertEquals("{com.google=1, importados por esta app=650}", g.porConta().toString());
+    abrir();
+    assertTrue(ecra(), ecra().contains("650 números"));
+    for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof EditText) ((EditText) v).setText("joao 64");
+    esperar();
+    ListView l = null; for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof ListView) l = (ListView) v;
+    assertEquals(11, l.getAdapter().getCount()); foto(a.getWindow().getDecorView(), "lista");
+    Shadows.shadowOf(l).performItemClick(0); esperar();
+    assertNull(Shadows.shadowOf(a).getNextStartedActivity()); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "ligar"); // nunca liga sem confirmar
+    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    Intent i = Shadows.shadowOf(a).getNextStartedActivity(); assertEquals(Intent.ACTION_DIAL, i.getAction()); assertEquals("tel", i.getData().getScheme());
+    assertTrue(a.relatorio(), a.relatorio().contains("Falta a autorização para o telefone"));
+    Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.CALL_PHONE", "android.permission.READ_PHONE_STATE");
+    assertTrue(a.relatorio(), a.relatorio().contains("Ligação direta: não"));
+    android.telecom.TelecomManager t = (android.telecom.TelecomManager) a.getSystemService(Context.TELECOM_SERVICE);
+    android.telecom.PhoneAccountHandle h = new android.telecom.PhoneAccountHandle(new ComponentName("com.android.bluetooth", "x.Hfp"), "iphone");
+    t.registerPhoneAccount(android.telecom.PhoneAccount.builder(h, "iPhone").setCapabilities(android.telecom.PhoneAccount.CAPABILITY_CALL_PROVIDER).build());
+    Shadows.shadowOf(t).enablePhoneAccount(h, true);
+    assertTrue(a.relatorio(), a.relatorio().contains("Ligação direta: sim"));
+    Shadows.shadowOf(l).performItemClick(0); esperar(); ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    assertEquals(Intent.ACTION_CALL, Shadows.shadowOf(a).getNextStartedActivity().getAction());
+    g.apagarImportados(); assertEquals(1, Falsa.raw.size());
+  }
+
+  @Test public void wifiAteAAgenda() throws Exception {
+    abrir(); tocar("Receber por Wi-Fi");
+    String m = janela(); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "wifi");
+    if (m.contains("Liga primeiro")) { System.out.println("AVISO: sem rede local neste ambiente"); return; }
+    java.util.regex.Matcher x = java.util.regex.Pattern.compile("http://[0-9.]+:(\\d+)[\\s\\S]*Código: (\\d{6})").matcher(m); assertTrue(m, x.find());
+    String[] r = ProtocoloTeste.pedir(Integer.parseInt(x.group(1)), "POST", x.group(2), "BEGIN:VCARD\nFN:Ana\nTEL:912\nEND:VCARD\n".getBytes());
+    assertEquals(r[1], "200", r[0]); esperar();
+    assertTrue(ecra(), ecra().contains("1 número nos"));
+    ShadowAlertDialog.getLatestAlertDialog().dismiss(); esperar();
+    try { ProtocoloTeste.pedir(Integer.parseInt(x.group(1)), "GET", null, null); fail(); } catch (IOException e) { /* fechou */ }
+  }
+
+  @Test public void bluetoothFalhaComAjuda() throws Exception {
+    BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter(); Shadows.shadowOf(b).setEnabled(true);
+    abrir(); tocar("Ler do iPhone"); assertTrue(janela(), janela().contains("não conhece nenhum"));
+    BluetoothDevice d = ShadowBluetoothDevice.newInstance("00:11:22:33:44:55"); Shadows.shadowOf(d).setName("iPhone de teste");
+    Shadows.shadowOf(d).setUuids(new ParcelUuid[] {new ParcelUuid(Leitura.AGENDA_DO_TELEMOVEL)});
+    Shadows.shadowOf(b).setBondedDevices(Collections.singleton(d));
+    assertTrue(a.relatorio(), a.relatorio().contains("iPhone de teste: oferece a agenda"));
+    // o socket simulado liga mas nunca responde; fecha-se ao sair e a app não pode rebentar
+    tocar("Ler do iPhone"); assertTrue(ecra(), ecra().contains("A ligar a iPhone de teste"));
+  }
+
+  @Test public void semAutorizacoes() throws Exception {
+    Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).denyPermissions("android.permission.READ_CONTACTS");
+    abrir(); assertTrue(ecra(), ecra().contains("Faltam autorizações")); tocar("Receber por Wi-Fi");
+  }
+
+  @Test public void atualizaSozinha() throws Exception {
+    Context x = RuntimeEnvironment.getApplication();
+    byte[] v = "BEGIN:VCARD\nFN:Ana\nTEL:912\nEND:VCARD\n".getBytes();
+    assertEquals(1, Leitura.gravar(x, v)); long antes = Falsa.id;
+    assertEquals(1, Leitura.gravar(x, v)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
+    assertEquals(0, Leitura.gravar(x, new byte[0])); assertEquals(1, Falsa.raw.size());
+    new Agenda(x.getContentResolver()).apagarImportados(); Leitura.gravar(x, v); assertEquals("apagados voltam", 1, Falsa.raw.size());
+    Leitura.gravar(x, "BEGIN:VCARD\nFN:Rui\nTEL:913\nEND:VCARD\n".getBytes());
+    assertEquals("Rui", new Agenda(x.getContentResolver()).lista().get(0)[0]); assertEquals(1, Falsa.raw.size());
+
+    BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter(); Shadows.shadowOf(b).setEnabled(true);
+    String m = "00:11:22:33:44:55";
+    android.app.job.JobScheduler js = (android.app.job.JobScheduler) x.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    Intent i = new Intent(BluetoothDevice.ACTION_ACL_CONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE, b.getRemoteDevice(m));
+    new AoLigar().onReceive(x, i); assertEquals("aparelho desconhecido", 0, js.getAllPendingJobs().size());
+    Leitura.notas(x).edit().putString("aparelho", m).putLong("quando", System.currentTimeMillis()).commit();
+    new AoLigar().onReceive(x, i); assertEquals("acabou de ler", 0, js.getAllPendingJobs().size());
+    Leitura.notas(x).edit().putLong("quando", 0).commit();
+    new AoLigar().onReceive(x, i); assertEquals(1, js.getAllPendingJobs().size());
+    abrir(); assertTrue(ecra(), ecra().contains("A atualizar os contactos"));
+  }
+}

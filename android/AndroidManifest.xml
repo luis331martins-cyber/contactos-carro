@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pt.contactos.carro" android:versionCode="3" android:versionName="1.2">
+  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.READ_CONTACTS"/>
+  <uses-permission android:name="android.permission.WRITE_CONTACTS"/>
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.CALL_PHONE"/>
+  <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+  <!-- Para o Diagnóstico encontrar a app de telefone do rádio, que muda de marca para marca -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+  <!-- Só para receber o ficheiro do iPhone na rede local; a app não envia nada para fora -->
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+  <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+  <application android:label="Contactos do iPhone" android:icon="@drawable/icone" android:allowBackup="false"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="stateHidden|adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <!-- o iPhone ligou-se ao rádio -->
+    <receiver android:name=".AoLigar" android:exported="true"><intent-filter><action android:name="android.bluetooth.device.action.ACL_CONNECTED"/></intent-filter></receiver>
+    <service android:name=".Atualizador" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+  </application>
+</manifest>
