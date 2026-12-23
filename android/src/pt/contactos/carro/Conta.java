@@ -61,9 +61,12 @@ final class Conta {
     try {
       JSONObject j = pedir(token + "/v1/token?key=" + CHAVE, null, "application/x-www-form-urlencoded", "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(renovar, "UTF-8"));
       n.edit().putString("renovar", j.getString("refresh_token")).apply();
-      JSONArray a;
-      try { a = new JSONArray(campo(pedir(dados + RAIZ + "households/" + codigo + "/files/contactos", j.getString("id_token"), null, null), "contactos")); }
+      JSONObject d;
+      try { d = pedir(dados + RAIZ + "households/" + codigo + "/files/contactos", j.getString("id_token"), null, null); }
       catch (Erro e) { if (e.estado == 404) return -1; throw e; }
+      boolean texto = d.getJSONObject("fields").has("texto");
+      if (texto) l = doTexto(campo(d, "texto"));
+      JSONArray a = texto ? new JSONArray() : new JSONArray(campo(d, "contactos"));
       for (int i = 0; i < a.length(); i++) {
         Contacto x = new Contacto();
         x.nome = a.getJSONArray(i).getString(0);
@@ -77,6 +80,21 @@ final class Conta {
     // se entretanto alguém terminou a sessão, não a ressuscita
     if (codigo.equals(n.getString("codigo", null))) n.edit().putLong("quando", System.currentTimeMillis()).apply();
     return l.size();
+  }
+
+  /** O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */
+  static List<Contacto> doTexto(String t) {
+    List<Contacto> l = new ArrayList<>();
+    String[] p = ("\n" + t).split("\n@@");
+    for (int i = 1; i < p.length; i++) {
+      String[] q = p[i].split("\r?\n");
+      Contacto x = new Contacto();
+      for (int k = 1; k < q.length; k++) if (q[k].matches(".*\\d.*")) { x.numeros.add(q[k].trim()); x.tipos.add(2); }
+      if (x.numeros.isEmpty()) continue;
+      x.nome = q[0].trim().isEmpty() ? x.numeros.get(0) : q[0].trim();
+      l.add(x);
+    }
+    return l;
   }
 
   private static String campo(JSONObject d, String k) throws JSONException { return d.getJSONObject("fields").getJSONObject(k).getString("stringValue"); }

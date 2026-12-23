@@ -19,7 +19,7 @@ function desenhar(){
     const l=document.createElement("li");for(const x of [c[0],c[1].map(y=>y[0]).join(", ")]){const s=document.createElement("span");s.textContent=x;l.append(s)}return l}));
 }
 function ecra(){const d=!!conta.quem();$("login").hidden=d;$("dentro").hidden=!d}
-async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();lista=r?.lista||[];mostrar(r?.quando);avisar("Sessão de "+conta.quem())}
+async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);lista=r?.lista||[];mostrar(r?.quando);avisar("Sessão de "+conta.quem())}
 const login=nova=>{if($("login").reportValidity())ocupar(async()=>{await conta.entrar($("nome").value,$("senha").value,nova);$("senha").value="";await abrir()},"A entrar…")};
 $("login").onsubmit=e=>{e.preventDefault();login(false)};
 $("nova").onclick=()=>login(true);
@@ -28,6 +28,11 @@ $("fich").onchange=()=>{const f=$("fich").files[0];if(f)ocupar(async()=>{
   const l=vcard(await f.text());$("fich").value="";
   if(!l.length)return avisar("Esse ficheiro não tem contactos com número. Escolhe o que exportaste da app Contactos.");
   await conta.enviar(l);lista=l;mostrar(new Date());avisar("Feito! O rádio atualiza-se sozinho quando tiver internet.")},"A enviar…")};
+document.querySelectorAll("[data-copia]").forEach(b=>b.onclick=async()=>{
+  const q=b.dataset.copia,antes=b.textContent;
+  try{await navigator.clipboard.writeText(q==="entrada"?conta.entrada():q==="destino"?conta.destino():q);b.textContent="Copiado";setTimeout(()=>b.textContent=antes,1500)}
+  catch(e){avisar("O iPhone não deixou copiar. Tenta outra vez.")}});
+$("ver").onclick=()=>ocupar(async()=>{await abrir();document.querySelector("details").open=false;scrollTo(0,0)},"A ver…");
 $("procura").oninput=desenhar;
 $("sair").onclick=()=>{conta.sair();lista=[];ecra();avisar("Sessão terminada. Os contactos continuam na conta.")};
 $("apagar").onclick=()=>{

@@ -194,6 +194,8 @@ public class EcraTeste {
   }
 
   /** Contra os emuladores do Firebase com as regras verdadeiras; a conta é criada e enchida pela página do iPhone (testes/pagina.js). */
+  private static List<String> nomes(Context x) { List<String> r = new ArrayList<>(); for (String[] c : new Agenda(x.getContentResolver()).lista()) if (!r.contains(c[0])) r.add(c[0]); return r; }
+
   @Test public void contaVerdadeira() throws Exception {
     if (System.getProperty("emulador") == null) return;
     Conta.auth = "http://127.0.0.1:9099/identitytoolkit.googleapis.com"; Conta.token = "http://127.0.0.1:9099/securetoken.googleapis.com"; Conta.dados = "http://127.0.0.1:8085";
@@ -203,7 +205,8 @@ public class EcraTeste {
     try { Conta.entrar(x, "Zé Teste", "errada1"); fail(); } catch (Conta.Erro e) { assertTrue(Conta.explicar(e), Conta.explicar(e).contains("não estão certos")); }
     assertNull(Conta.quem(x));
     Conta.entrar(x, " Zé Teste ", "segredo1"); assertEquals("ze.teste", Conta.quem(x));
-    assertEquals(3, Conta.atualizar(x)); assertEquals("Dra. Ana Conceição", new Agenda(x.getContentResolver()).lista().get(0)[0]);
+    assertEquals(3, Conta.atualizar(x)); assertEquals("707", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(1).nome); assertEquals("[91 2, 213]", Conta.doTexto("@@Ana\r\n91 2\n\n213\n@@Vazio\n@@\n707").get(0).numeros.toString());
+    assertEquals("[707, Dra. Ana Conceição, Zita \"Zi\" Lopes]", nomes(x).toString());
     long antes = Falsa.id; assertEquals(3, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
     c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
     tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 3, Falsa.raw.size());

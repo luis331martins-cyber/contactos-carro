@@ -20,6 +20,8 @@ input::placeholder{color:var(--claro);opacity:1}
 ol{margin:0 0 16px;padding-left:22px}li{margin:6px 0}#aviso{min-height:24px;color:#fff}
 #lista{list-style:none;margin:0;padding:0}#lista li{margin:0;display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--linha)}
 #lista span+span{color:var(--claro);text-align:right}#lista span{overflow-wrap:anywhere}
+summary{font-size:20px;font-weight:700;cursor:pointer}details[open] summary{margin-bottom:12px}h3{margin:18px 0 6px;font-size:17px}details li{margin:12px 0;line-height:1.75}
+.m{background:#0a3a6b;border-radius:8px;padding:4px 10px;color:#fff;min-height:34px}
 #fich{position:absolute;opacity:0;width:1px;height:1px}
 </style></head><body><main>
 <h1>Alô</h1>
@@ -35,6 +37,28 @@ ol{margin:0 0 16px;padding-left:22px}li{margin:6px 0}#aviso{min-height:24px;colo
 <ol><li>Na app <b>Contactos</b>, toca em <b>Listas</b>, em cima.</li><li>Mantém o dedo em <b>Todos os contactos</b> e escolhe <b>Exportar</b>.</li><li>Escolhe <b>Guardar em Ficheiros</b>.</li><li>Volta aqui e toca no botão.</li></ol>
 <label class="b" for="fich" id="escolher">Escolher o ficheiro e enviar</label><input type="file" id="fich">
 <p style="margin:0">Só seguem os nomes e os números. Ficam na tua conta, e o rádio vai lá buscá-los sozinho.</p></div>
+<details class="c"><summary>Sincronizar sozinho</summary>
+<p>Montas um atalho uma vez, em uns 10 minutos, e não voltas a exportar nada. Os botões azuis copiam o texto. Alguns nomes podem mudar um pouco no teu iPhone.</p>
+<h3>Criar o atalho</h3>
+<p>Abre a app <b>Atalhos</b>, toca em <b>+</b> e dá-lhe o nome <b>Alô</b>. Junta estas 6 ações, por esta ordem:</p>
+<ol>
+<li><b>Encontrar contactos.</b> Deixa sem filtros e sem limite.</li>
+<li><b>Repetir com cada.</b> Tem de dizer que repete com <b>Contactos</b>.</li>
+<li><b>Texto</b>, arrastado para <b>dentro</b> da repetição. Tem duas linhas:
+<br>1.ª: escreve <button class="m" data-copia="@@">@@</button> e, logo a seguir, a variável <b>Item repetido</b>. Toca nela e escolhe <b>Nome</b>.
+<br>2.ª: outra vez <b>Item repetido</b>, mas com <b>Números de telefone</b>.</li>
+<li><b>Obter conteúdo de URL</b>, já <b>fora</b> da repetição. No URL cola o <button class="m" data-copia="entrada">endereço 1</button>. Abre as opções e muda o método para <b>POST</b>.</li>
+<li><b>Obter valor do dicionário.</b> A chave é <button class="m" data-copia="id_token">id_token</button>, do <b>Conteúdo do URL</b>.</li>
+<li><b>Obter conteúdo de URL</b>, outra vez. No URL cola o <button class="m" data-copia="destino">endereço 2</button> e muda o método para <b>PATCH</b>.
+<br>Em <b>Cabeçalhos</b>, junta <button class="m" data-copia="Authorization">Authorization</button> com o valor <button class="m" data-copia="Bearer ">Bearer</button> (já leva o espaço) e, logo a seguir, a variável <b>Valor do dicionário</b>.
+<br>No corpo <b>JSON</b>, junta um <b>Dicionário</b> chamado <button class="m" data-copia="fields">fields</button>. Dentro dele, outro <b>Dicionário</b> chamado <button class="m" data-copia="texto">texto</button>. Dentro desse, um <b>Texto</b> chamado <button class="m" data-copia="stringValue">stringValue</button> com a variável <b>Resultados da repetição</b>.</li>
+</ol>
+<h3>Experimentar</h3>
+<p>Toca em ▶ e escolhe <b>Permitir sempre</b> em tudo o que perguntar. Volta aqui e toca em <b>Ver se chegou</b>.</p>
+<button class="b" id="ver">Ver se chegou</button>
+<h3>Correr sozinho</h3>
+<p>Em Atalhos › <b>Automatização</b> › <b>+</b> › <b>App</b>, escolhe <b>Contactos</b> e <b>Telefone</b>, marca <b>É fechada</b> e <b>Executar imediatamente</b>. Depois escolhe o atalho <b>Alô</b>.</p>
+<p style="margin:0">O endereço 1 dá acesso à tua conta do Norteo. Não partilhes este atalho nem imagens dele com ninguém.</p></details>
 <input id="procura" type="search" placeholder="Procurar" aria-label="Procurar" hidden>
 <ul id="lista"></ul>
 <div style="margin-top:20px"><button class="b s" id="sair">Terminar sessão</button><button class="b s p" id="apagar" hidden>Apagar os contactos da conta</button></div>

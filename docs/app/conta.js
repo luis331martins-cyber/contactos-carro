@@ -43,13 +43,20 @@ export async function entrar(nome,senha,nova){
 }
 export const recuperar=email=>pedir(`${B.auth}/v1/accounts:sendOobCode?key=${CHAVE}`,json({requestType:"PASSWORD_RESET",email:email.trim()}));
 export function sair(){s=null;bilhete="";ate=0;guardar()}
+/* O atalho do iPhone envia texto: "@@Nome" e, por baixo, um número por linha. */
+export const doTexto=x=>("\n"+x).split("\n@@").slice(1).map(c=>{const l=c.split(/\r?\n/).map(y=>y.trim()),n=l.slice(1).filter(y=>/\d/.test(y));return [l[0]||n[0],n.map(y=>[y,2])]}).filter(c=>c[1].length).sort((a,b)=>a[0].localeCompare(b[0],"pt"));
+/* Vão para o atalho. A entrada dá acesso à conta: é para guardar como uma palavra-passe.
+   O destino só mexe nestes dois campos, por isso o documento já tem de existir (abrir() trata disso). */
+export const entrada=()=>`${B.token}/v1/token?key=${CHAVE}&grant_type=refresh_token&refresh_token=${encodeURIComponent(s.renovar)}`;
+export const destino=()=>`${B.dados}/v1/${RAIZ}/households/${s.codigo}/files/contactos?updateMask.fieldPaths=texto&updateMask.fieldPaths=contactos`;
 /* {lista,quando} ou null se ainda não há nada. lista: [[nome,[[número,tipo],…]],…] */
 export async function ler(){
-  try{const d=await doc(`households/${s.codigo}/files/contactos`);return {lista:JSON.parse(d.fields.contactos.stringValue),quando:new Date(d.updateTime)}}
+  try{const d=await doc(`households/${s.codigo}/files/contactos`);const f=d.fields;return {lista:f.texto?doTexto(f.texto.stringValue):JSON.parse(f.contactos.stringValue),quando:new Date(d.updateTime)}}
   catch(e){if(e.estado===404)return null;throw e}
 }
 export async function enviar(lista){
   const x=JSON.stringify(lista);if(new Blob([x]).size>900000)throw new Error("GRANDE");
   return por(`households/${s.codigo}/files/contactos`,{id:t("contactos"),file:t("contactos"),contactos:t(x)});
 }
-export const apagar=()=>doc(`households/${s.codigo}/files/contactos`,{method:"DELETE"});
+/* esvazia em vez de apagar o documento, para o atalho continuar a poder gravar */
+export const apagar=()=>enviar([]);
