@@ -36,6 +36,9 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
   const jt=JSON.parse(fs.readFileSync(path.join(__dirname,'juntar.json')));
   assert.deepEqual(await p.evaluate(async x=>(await import('./juntar.js')).juntar(x.base,x.novos),jt),jt.certo);
+  // o botão de atualizar traz o que o atalho enviou entretanto
+  await p.click('#atualizar');await espera('Atualizado às');assert((await ver()).includes('Novo Amigo|915 000 000'));if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i5.png'});
+  assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
   // outra conta não consegue ler os contactos desta
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);
   const o=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:Date.now()+'@x.pt',password:'segredo1',returnSecureToken:true})})).json();

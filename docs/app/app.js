@@ -21,10 +21,11 @@ function desenhar(){
 let nasDefinicoes=false;
 function ecra(def=nasDefinicoes){
   const d=!!conta.quem();nasDefinicoes=d&&def;
-  $("login").hidden=d;$("dentro").hidden=!d;$("contactos").hidden=nasDefinicoes;$("definicoes").hidden=$("voltar").hidden=!nasDefinicoes;$("roda").hidden=!d||nasDefinicoes;
+  $("login").hidden=d;$("dentro").hidden=!d;$("contactos").hidden=nasDefinicoes;$("definicoes").hidden=$("voltar").hidden=!nasDefinicoes;$("botoes").hidden=!d||nasDefinicoes;
   $("titulo").textContent=nasDefinicoes?"Definições":"Alô";
 }
 const ir=def=>{avisar("");ecra(def);scrollTo(0,0)};
+$("atualizar").onclick=()=>ocupar(async()=>{await abrir();avisar("Atualizado às "+new Date().toLocaleTimeString("pt-PT",{timeStyle:"short"}))},"A atualizar…");
 $("roda").onclick=()=>ir(true);$("voltar").onclick=()=>ir(false);
 $("primeiro").onclick=()=>{ir(true);$("ficheiro").open=true};
 async function abrir(){ecra();if(!conta.quem())return;const r=await conta.ler();if(!r)await conta.enviar([]);
