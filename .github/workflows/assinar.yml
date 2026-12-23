@@ -3,7 +3,7 @@ on: {push: {branches: [teste-assinar-atalho]}}
 permissions: {contents: read}
 jobs:
   assinar:
-    strategy: {fail-fast: false, matrix: {so: [macos-14, macos-15, macos-26]}}
+    strategy: {fail-fast: false, matrix: {so: [macos-15-intel, macos-26-intel, macos-15]}}
     runs-on: ${{ matrix.so }}
     timeout-minutes: 8
     steps:
