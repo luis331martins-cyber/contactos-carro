@@ -1,11 +1,12 @@
 # Contactos do iPhone
 
 App para o rádio do carro (Android 5 ou mais recente): copia os contactos do iPhone para os contactos do Android, por Bluetooth (PBAP) ou por
-Wi-Fi, atualiza-os quando o iPhone se liga, tem favoritos e teclado, e pede as chamadas ao telefone do rádio. Os contactos não saem dos dois aparelhos.
+Wi-Fi, atualiza-os quando o iPhone se liga, tem favoritos e teclado, e pede as chamadas ao telefone do rádio. Com a conta do Norteo, vai buscá-los à internet; por Bluetooth ou Wi-Fi, não saem dos dois aparelhos.
 
 - **Descarregar:** [`docs/ContactosCarro.apk`](docs/ContactosCarro.apk)
 - `docs/`: página para descarregar e demonstração com contactos inventados
+- `docs/app/`: página do iPhone, com login, que envia os nomes e números para `households/RUMO…/files/contactos` (Firestore do projeto Casa Martins; as regras já o permitem)
 - `android/`: código; `android/criar.sh saida.apk` cria o APK. Precisa sempre da mesma chave, que nunca vai para o repositório: sem ela, uma versão nova só instala depois de apagar a antiga.
-- `testes/`: JUnit; `EcraTeste` precisa do Robolectric 4.14.1
+- `testes/`: JUnit; `EcraTeste` precisa do Robolectric 4.14.1; `pagina.js` e `contaVerdadeira` correm contra os emuladores do Firebase
 
 Ainda por confirmar num rádio verdadeiro: alguns não deixam as apps usar o Bluetooth nem fazer chamadas.

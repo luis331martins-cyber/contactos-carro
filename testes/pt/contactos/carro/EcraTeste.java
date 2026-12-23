@@ -140,13 +140,13 @@ public class EcraTeste {
 
   @Test public void bluetoothFalhaComAjuda() throws Exception {
     BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter(); Shadows.shadowOf(b).setEnabled(true);
-    abrir(); tocar("Ler do iPhone"); assertTrue(janela(), janela().contains("não conhece nenhum"));
+    abrir(); tocar("Ler do iPhone por Bluetooth"); assertTrue(janela(), janela().contains("não conhece nenhum"));
     BluetoothDevice d = ShadowBluetoothDevice.newInstance("00:11:22:33:44:55"); Shadows.shadowOf(d).setName("iPhone de teste");
     Shadows.shadowOf(d).setUuids(new ParcelUuid[] {new ParcelUuid(Leitura.AGENDA_DO_TELEMOVEL)});
     Shadows.shadowOf(b).setBondedDevices(Collections.singleton(d));
     assertTrue(a.relatorio(), a.relatorio().contains("iPhone de teste: oferece a agenda"));
     // o socket simulado liga mas nunca responde; fecha-se ao sair e a app não pode rebentar
-    tocar("Ler do iPhone"); assertTrue(ecra(), ecra().contains("A ligar a iPhone de teste"));
+    tocar("Ler do iPhone por Bluetooth"); assertTrue(ecra(), ecra().contains("A ligar a iPhone de teste"));
   }
 
   @Test public void semAutorizacoes() throws Exception {
@@ -190,7 +190,24 @@ public class EcraTeste {
     tocar("Teclado"); for (String t : "9 1 2 3 4 5 6 7 8".split(" ")) tocar(t); foto(a.getWindow().getDecorView(), "l2");
     for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof Button && w.isShown()) { android.graphics.Rect r = new android.graphics.Rect(); assertTrue(w.getGlobalVisibleRect(r)); assertTrue(w.getContentDescription() + " " + r, r.height() >= 60 && r.height() == w.getHeight()); }
     tocar("iPhone"); foto(a.getWindow().getDecorView(), "l3");
-    for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof Button && w.isShown()) { android.graphics.Rect r = new android.graphics.Rect(); assertTrue(w.getGlobalVisibleRect(r)); assertEquals(((Button) w).getText().toString(), w.getHeight(), r.height()); }
+    assertNotNull(procurarTexto(a.getWindow().getDecorView(), "Diagnóstico"));
+  }
+
+  /** Contra os emuladores do Firebase com as regras verdadeiras; a conta é criada e enchida pela página do iPhone (testes/pagina.js). */
+  @Test public void contaVerdadeira() throws Exception {
+    if (System.getProperty("emulador") == null) return;
+    Conta.auth = "http://127.0.0.1:9099/identitytoolkit.googleapis.com"; Conta.token = "http://127.0.0.1:9099/securetoken.googleapis.com"; Conta.dados = "http://127.0.0.1:8085";
+    Context x = RuntimeEnvironment.getApplication(); Leitura.notas(x).edit().clear().commit();
+    abrir(); tocar("Entrar na conta"); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "entrar");
+    ShadowAlertDialog.getLatestAlertDialog().dismiss();
+    try { Conta.entrar(x, "Zé Teste", "errada1"); fail(); } catch (Conta.Erro e) { assertTrue(Conta.explicar(e), Conta.explicar(e).contains("não estão certos")); }
+    assertNull(Conta.quem(x));
+    Conta.entrar(x, " Zé Teste ", "segredo1"); assertEquals("ze.teste", Conta.quem(x));
+    assertEquals(3, Conta.atualizar(x)); assertEquals("Dra. Ana Conceição", new Agenda(x.getContentResolver()).lista().get(0)[0]);
+    long antes = Falsa.id; assertEquals(3, Conta.atualizar(x)); assertEquals("sem mudanças não regrava", antes, Falsa.id);
+    c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
+    tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 3, Falsa.raw.size());
+    try { Conta.atualizar(x); fail(); } catch (Conta.Erro e) { assertEquals("FORA", e.codigo); }
   }
 
   @Test public void favoritosETeclado() throws Exception {

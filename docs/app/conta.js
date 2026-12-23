@@ -1,0 +1,55 @@
+/* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
+   A chave não é secreta: quem protege os dados são as regras do Firestore. */
+const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
+const B=self.BASES||{auth:"https://identitytoolkit.googleapis.com",token:"https://securetoken.googleapis.com",dados:"https://firestore.googleapis.com"};
+let s=null, bilhete="", ate=0;
+try{s=JSON.parse(localStorage.getItem("contactos:conta"))}catch(e){}
+const guardar=()=>{try{s?localStorage.setItem("contactos:conta",JSON.stringify(s)):localStorage.removeItem("contactos:conta")}catch(e){}};
+async function pedir(u,o={}){
+  let r;try{r=await fetch(u,{...o,signal:AbortSignal.timeout(25000)})}catch(e){throw new Error("REDE")}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(String(j.error?.message||r.status).split(" ")[0]),{estado:r.status});
+  return j;
+}
+const json=c=>({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(c)});
+const comoEmail=q=>{q=q.trim();return q.includes("@")?q:q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,".")+SUFIXO};
+const letras=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x%32]).join("");
+async function autorizado(){
+  if(Date.now()>ate){
+    const j=await pedir(`${B.token}/v1/token?key=${CHAVE}`,{method:"POST",body:new URLSearchParams({grant_type:"refresh_token",refresh_token:s.renovar})});
+    bilhete=j.id_token;ate=Date.now()+(j.expires_in-300)*1000;s.renovar=j.refresh_token;guardar();
+  }
+  return {Authorization:"Bearer "+bilhete};
+}
+const doc=async(c,o={})=>pedir(`${B.dados}/v1/${RAIZ}/${c}`,{...o,headers:{...await autorizado(),...o.headers}});
+const por=(c,f)=>doc(c,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({fields:f})});
+const t=x=>({stringValue:x}), agora=()=>({timestampValue:new Date().toISOString()});
+export const quem=()=>s&&s.nome;
+export async function entrar(nome,senha,nova){
+  const j=await pedir(`${B.auth}/v1/accounts:${nova?"signUp":"signInWithPassword"}?key=${CHAVE}`,json({email:comoEmail(nome),password:senha,returnSecureToken:true}));
+  s={uid:j.localId,nome:comoEmail(nome).replace(SUFIXO,""),renovar:j.refreshToken};bilhete=j.idToken;ate=Date.now()+(j.expiresIn-300)*1000;
+  try{
+    let c="";
+    try{c=(await doc("users/"+s.uid)).fields?.code?.stringValue||""}catch(e){if(e.estado!==404)throw e}
+    if(c&&!c.startsWith("RUMO"))throw new Error("CASA");
+    if(!c){
+      c="RUMO"+letras(28);
+      await por("households/"+c,{created:agora(),by:t(s.uid)});
+      await por(`households/${c}/members/${s.uid}`,{joined:agora()});
+      await por("users/"+s.uid,{code:t(c),updated:agora()});
+    }
+    s.codigo=c;guardar();
+  }catch(e){sair();throw e}
+}
+export const recuperar=email=>pedir(`${B.auth}/v1/accounts:sendOobCode?key=${CHAVE}`,json({requestType:"PASSWORD_RESET",email:email.trim()}));
+export function sair(){s=null;bilhete="";ate=0;guardar()}
+/* {lista,quando} ou null se ainda não há nada. lista: [[nome,[[número,tipo],…]],…] */
+export async function ler(){
+  try{const d=await doc(`households/${s.codigo}/files/contactos`);return {lista:JSON.parse(d.fields.contactos.stringValue),quando:new Date(d.updateTime)}}
+  catch(e){if(e.estado===404)return null;throw e}
+}
+export async function enviar(lista){
+  const x=JSON.stringify(lista);if(new Blob([x]).size>900000)throw new Error("GRANDE");
+  return por(`households/${s.codigo}/files/contactos`,{id:t("contactos"),file:t("contactos"),contactos:t(x)});
+}
+export const apagar=()=>doc(`households/${s.codigo}/files/contactos`,{method:"DELETE"});

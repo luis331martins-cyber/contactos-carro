@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
@@ -67,19 +68,23 @@ final class Leitura {
     }
   }
 
-  /** Se nada mudou no iPhone, não mexe nos contactos. Uma agenda vazia nunca apaga a que está. */
-  static synchronized int gravar(Context c, byte[] vcard) throws Exception {
+  static int gravar(Context c, byte[] vcard) throws Exception {
     List<Contacto> l = VCard.ler(vcard);
-    if (l.isEmpty()) return 0;
+    if (!l.isEmpty()) guardar(c, l);
+    return l.size();
+  }
+
+  /** Se nada mudou no iPhone, não mexe nos contactos. */
+  static synchronized void guardar(Context c, List<Contacto> l) throws Exception {
     Agenda a = new Agenda(c.getContentResolver());
-    StringBuilder marca = new StringBuilder();
-    for (byte x : MessageDigest.getInstance("SHA-256").digest(vcard)) marca.append(Character.forDigit(x >> 4 & 15, 16)).append(Character.forDigit(x & 15, 16));
+    StringBuilder tudo = new StringBuilder(), marca = new StringBuilder();
+    for (Contacto x : l) tudo.append(x.nome).append('\t').append(x.numeros).append(x.tipos).append('\n');
+    for (byte x : MessageDigest.getInstance("SHA-256").digest(tudo.toString().getBytes(StandardCharsets.UTF_8))) marca.append(Character.forDigit(x >> 4 & 15, 16)).append(Character.forDigit(x & 15, 16));
     Map<String, Integer> m = a.porConta();
     Integer la = m == null ? null : m.get(Agenda.IMPORTADOS);
-    if (la != null && la == l.size() && marca.toString().equals(notas(c).getString("marca", null))) return l.size();
+    if (la != null && la == l.size() && marca.toString().equals(notas(c).getString("marca", null))) return;
     a.substituir(l);
     notas(c).edit().putString("marca", marca.toString()).apply();
-    return l.size();
   }
 
   static void largar() { BluetoothSocket s = ligacao; ligacao = null; if (s != null) fechar(s); }

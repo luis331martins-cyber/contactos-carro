@@ -1,0 +1,121 @@
+package pt.contactos.carro;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** A conta do Norteo: vai lá buscar os contactos que o iPhone enviou (households/RUMO…/files/contactos). Só lê. */
+final class Conta {
+  static final class Erro extends Exception {
+    final String codigo;
+    final int estado;
+    Erro(String c, int e) { super(c); codigo = c; estado = e; }
+  }
+  static final long INTERVALO = 60000;
+  static String auth = "https://identitytoolkit.googleapis.com", token = "https://securetoken.googleapis.com", dados = "https://firestore.googleapis.com";
+  // não é secreta: quem protege os dados são as regras do Firestore
+  private static final String CHAVE = "AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO = "@rumo-gps.invalid", RAIZ = "/v1/projects/casa-martins-a983d/databases/(default)/documents/";
+
+  static SharedPreferences notas(Context c) { return c.getSharedPreferences("conta", Context.MODE_PRIVATE); }
+  static String quem(Context c) { return notas(c).getString("nome", null); }
+  static boolean recente(Context c) { long ha = System.currentTimeMillis() - notas(c).getLong("quando", 0); return ha >= 0 && ha < INTERVALO; }
+  static void sair(Context c) { notas(c).edit().clear().commit(); }
+
+  /** Aceita um e-mail ou só um nome, como no Norteo. */
+  static String comoEmail(String q) {
+    q = q.trim();
+    return q.contains("@") ? q : Normalizer.normalize(q, Normalizer.Form.NFD).replaceAll("[\\u0300-\\u036f]", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", ".") + SUFIXO;
+  }
+
+  static void entrar(Context c, String nome, String senha) throws Erro {
+    try {
+      JSONObject j = pedir(auth + "/v1/accounts:signInWithPassword?key=" + CHAVE, null, "application/json",
+          new JSONObject().put("email", comoEmail(nome)).put("password", senha).put("returnSecureToken", true).toString());
+      String codigo;
+      try { codigo = campo(pedir(dados + RAIZ + "users/" + j.getString("localId"), j.getString("idToken"), null, null), "code"); }
+      catch (Erro e) { if (e.estado != 404) throw e; throw new Erro("SEM_ESPACO", 404); }
+      if (!codigo.startsWith("RUMO")) throw new Erro("CASA", 0);
+      notas(c).edit().clear().putString("nome", comoEmail(nome).replace(SUFIXO, "")).putString("renovar", j.getString("refreshToken")).putString("codigo", codigo).commit();
+    } catch (JSONException e) { throw new Erro("RESPOSTA", 0); }
+  }
+
+  /** Quantos contactos ficaram no rádio, ou -1 se a conta ainda não tem nenhuns. */
+  static int atualizar(Context c) throws Erro {
+    SharedPreferences n = notas(c);
+    String renovar = n.getString("renovar", null), codigo = n.getString("codigo", null);
+    if (renovar == null || codigo == null) throw new Erro("FORA", 0);
+    List<Contacto> l = new ArrayList<>();
+    try {
+      JSONObject j = pedir(token + "/v1/token?key=" + CHAVE, null, "application/x-www-form-urlencoded", "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(renovar, "UTF-8"));
+      n.edit().putString("renovar", j.getString("refresh_token")).apply();
+      JSONArray a;
+      try { a = new JSONArray(campo(pedir(dados + RAIZ + "households/" + codigo + "/files/contactos", j.getString("id_token"), null, null), "contactos")); }
+      catch (Erro e) { if (e.estado == 404) return -1; throw e; }
+      for (int i = 0; i < a.length(); i++) {
+        Contacto x = new Contacto();
+        x.nome = a.getJSONArray(i).getString(0);
+        JSONArray t = a.getJSONArray(i).getJSONArray(1);
+        for (int k = 0; k < t.length(); k++) { x.numeros.add(t.getJSONArray(k).getString(0)); x.tipos.add(t.getJSONArray(k).getInt(1)); }
+        if (!x.numeros.isEmpty()) l.add(x);
+      }
+    } catch (JSONException | IOException e) { throw new Erro("RESPOSTA", 0); }
+    if (l.isEmpty()) return -1;
+    try { Leitura.guardar(c, l); } catch (Exception e) { throw new Erro("GRAVAR", 0); }
+    // se entretanto alguém terminou a sessão, não a ressuscita
+    if (codigo.equals(n.getString("codigo", null))) n.edit().putLong("quando", System.currentTimeMillis()).apply();
+    return l.size();
+  }
+
+  private static String campo(JSONObject d, String k) throws JSONException { return d.getJSONObject("fields").getJSONObject(k).getString("stringValue"); }
+
+  private static JSONObject pedir(String u, String bilhete, String tipo, String corpo) throws Erro {
+    HttpURLConnection h = null;
+    try {
+      h = (HttpURLConnection) new URL(u).openConnection();
+      h.setConnectTimeout(15000);
+      h.setReadTimeout(25000);
+      if (bilhete != null) h.setRequestProperty("Authorization", "Bearer " + bilhete);
+      if (corpo != null) {
+        h.setDoOutput(true);
+        h.setRequestProperty("Content-Type", tipo);
+        h.getOutputStream().write(corpo.getBytes(StandardCharsets.UTF_8));
+      }
+      int e = h.getResponseCode();
+      ByteArrayOutputStream b = new ByteArrayOutputStream();
+      try (InputStream i = e < 400 ? h.getInputStream() : h.getErrorStream()) { byte[] x = new byte[8192]; for (int n; i != null && (n = i.read(x)) > 0; ) b.write(x, 0, n); }
+      String t = new String(b.toByteArray(), StandardCharsets.UTF_8);
+      if (e < 400) return new JSONObject(t);
+      String m = String.valueOf(e);
+      try { m = new JSONObject(t).getJSONObject("error").getString("message").split(" ")[0]; } catch (JSONException x) { /* fica o número */ }
+      throw new Erro(m, e);
+    } catch (IOException e) { throw new Erro("REDE", 0); }
+    catch (JSONException e) { throw new Erro("RESPOSTA", 0); }
+    finally { if (h != null) h.disconnect(); }
+  }
+
+  static String explicar(Erro e) {
+    switch (e.codigo) {
+      case "INVALID_LOGIN_CREDENTIALS": case "EMAIL_NOT_FOUND": case "INVALID_PASSWORD": case "INVALID_EMAIL": return "O nome ou a palavra-passe não estão certos.";
+      case "TOO_MANY_ATTEMPTS_TRY_LATER": return "Demasiadas tentativas. Espera um pouco e tenta outra vez.";
+      case "CASA": return "Essa conta é da app Casa Martins. Usa a do Norteo.";
+      case "SEM_ESPACO": return "Entra primeiro com esta conta no iPhone e envia de lá os contactos.";
+      case "REDE": return "O rádio está sem internet. Tenta outra vez quando tiver rede.";
+      case "GRAVAR": return "Os contactos chegaram, mas o rádio não os deixou gravar.";
+      case "FORA": case "TOKEN_EXPIRED": case "INVALID_REFRESH_TOKEN": case "USER_DISABLED": case "USER_NOT_FOUND": return "A sessão acabou. Termina a sessão e entra outra vez.";
+      default: return "Não deu (" + e.codigo + "). Tenta outra vez.";
+    }
+  }
+}

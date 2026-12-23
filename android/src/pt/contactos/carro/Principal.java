@@ -30,6 +30,7 @@ import android.os.ParcelUuid;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -38,6 +39,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -68,7 +70,7 @@ public class Principal extends Activity {
   private LinearLayout cabeca;
   private TextView titulo, estado;
   private EditText procura;
-  private Button ler, receber;
+  private Button ler, receber, entrar, sair;
   private BaseAdapter adaptador, adaptadorFavoritos;
   private Favoritos favoritos;
   private final View[] paginas = new View[4];
@@ -382,18 +384,91 @@ public class Principal extends Activity {
 
   private View paginaIphone() {
     LinearLayout l = coluna();
-    LinearLayout f = coluna();
-    f.setBackground(caixa(CAIXA));
-    ler = linha(f, "Ler do iPhone", v -> escolherTelemovel());
-    receber = linha(f, "Receber por Wi-Fi", v -> abrirRecebedor());
-    linha(f, "Diagnóstico", v -> diagnostico());
-    l.addView(f);
-    TextView t = texto("Toca em Ler do iPhone uma vez, com ele ligado ao rádio. Depois os contactos atualizam-se sozinhos.\n\nSe o Bluetooth não der, usa Receber por Wi-Fi.", 20, CLARO);
+    LinearLayout f = grupo(l);
+    entrar = linha(f, "", v -> { if (Conta.quem(this) == null) pedirConta(); else pelaConta(false); });
+    sair = linha(f, "Terminar sessão", v -> terminar());
+    sair.setTextColor(0xffff453a);
+    LinearLayout g = grupo(l);
+    linha(g, "Diagnóstico", v -> diagnostico());
+    receber = linha(g, "Receber por Wi-Fi", v -> abrirRecebedor());
+    ler = linha(g, "Ler do iPhone por Bluetooth", v -> escolherTelemovel());
+    TextView t = texto("Entra com a conta do Norteo que usaste no iPhone. Depois os contactos atualizam-se sozinhos, sempre que o rádio tiver internet.", 18, CLARO);
+    mostrarSessao();
     t.setPadding(dp(4), dp(20), dp(4), 0);
     l.addView(t);
     ScrollView r = new ScrollView(this);
     r.addView(l);
     return r;
+  }
+
+  private LinearLayout grupo(LinearLayout l) {
+    LinearLayout f = coluna();
+    f.setBackground(caixa(CAIXA));
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+    if (l.getChildCount() > 0) p.topMargin = dp(16);
+    l.addView(f, p);
+    return f;
+  }
+
+  // ---- conta ----
+  private void mostrarSessao() {
+    String q = Conta.quem(this);
+    entrar.setText(q == null ? "Entrar na conta" : "Atualizar agora (" + q + ")");
+    sair.setEnabled(q != null);
+    sair.setAlpha(q == null ? .4f : 1);
+  }
+
+  private void pedirConta() {
+    if (!pedirPermissoes()) return;
+    LinearLayout l = coluna();
+    l.setPadding(dp(24), dp(8), dp(24), 0);
+    final EditText nome = new EditText(this), senha = new EditText(this);
+    nome.setHint("Nome ou e-mail");
+    nome.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+    nome.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+    senha.setHint("Palavra-passe");
+    senha.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    senha.setImeOptions(EditorInfo.IME_ACTION_DONE);
+    for (EditText e : new EditText[] {nome, senha}) { e.setTextSize(20); e.setTextColor(Color.WHITE); e.setHintTextColor(CLARO); l.addView(e); }
+    AlertDialog d = new AlertDialog.Builder(this).setTitle("Conta do Norteo").setView(l).setNegativeButton("Cancelar", null).setPositiveButton("Entrar", (x, i) -> {
+      if (nome.length() == 0 || senha.length() == 0) { avisar("Falta escrever", "Escreve o nome ou e-mail e a palavra-passe."); return; }
+      ocupado(true);
+      estado.setText("A entrar…");
+      final Context c = getApplicationContext();
+      new Thread(() -> {
+        String erro = null;
+        try { Conta.entrar(c, nome.getText().toString(), senha.getText().toString()); PelaConta.marcar(c); }
+        catch (Conta.Erro e) { erro = Conta.explicar(e); }
+        final String mau = erro;
+        runOnUiThread(() -> { ocupado(false); mostrarSessao(); if (mau == null) pelaConta(false); else { avisar("Não entrou", mau); atualizar(); } });
+      }).start();
+    }).show();
+    aumentar(d);
+  }
+
+  private void pelaConta(final boolean sozinha) {
+    if (aLer || !sozinha && !pedirPermissoes()) return;
+    ocupado(true);
+    estado.setText("A atualizar os contactos…");
+    final Context c = getApplicationContext();
+    new Thread(() -> {
+      String erro = null, resumo;
+      try {
+        int n = Conta.atualizar(c);
+        resumo = "conta: " + n + " contactos";
+        if (n < 0) erro = "A conta ainda não tem contactos. Envia-os primeiro no iPhone.";
+      } catch (Conta.Erro e) { erro = Conta.explicar(e); resumo = "conta: " + e.codigo; }
+      Leitura.notas(c).edit().putString("resumo", resumo + (sozinha ? " (sozinha)" : "")).apply();
+      final String mau = erro;
+      runOnUiThread(() -> { ocupado(false); if (mau != null && !sozinha) avisar("Contactos por atualizar", mau); atualizar(); });
+    }).start();
+  }
+
+  private void terminar() {
+    PelaConta.desmarcar(this);
+    Conta.sair(this);
+    mostrarSessao();
+    Toast.makeText(this, "Sessão terminada. Os contactos continuam no rádio.", Toast.LENGTH_LONG).show();
   }
 
   private Button linha(LinearLayout onde, String s, View.OnClickListener o) {
@@ -438,7 +513,7 @@ public class Principal extends Activity {
 
   // ---- lista ----
   private void atualizar() {
-    if (emFalta().length > 0) { estado.setText("Faltam autorizações. Em iPhone, toca em Ler do iPhone e aceita; se não aparecer nada, dá-as nas definições do rádio, em Aplicações."); return; }
+    if (emFalta().length > 0) { estado.setText("Faltam autorizações. Em iPhone, toca em Entrar na conta e aceita; se não aparecer nada, dá-as nas definições do rádio, em Aplicações."); return; }
     new Thread(() -> {
       List<String[]> l;
       String erro = null;
@@ -530,18 +605,20 @@ public class Principal extends Activity {
     if (!pedirPermissoes()) return;
     BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
     if (a == null) { avisar("Bluetooth fechado às apps", "Este rádio não deixa as apps usar o Bluetooth, por isso não consigo ler o iPhone por aí. Usa Receber por Wi-Fi."); return; }
-    if (!a.isEnabled()) { avisar("Bluetooth desligado", "O Android diz que o Bluetooth está desligado. Se o iPhone está ligado ao rádio neste momento, o rádio usa um Bluetooth próprio, fechado às apps: usa Receber por Wi-Fi."); return; }
+    if (!a.isEnabled()) { avisar("Bluetooth desligado", "O Android diz que o Bluetooth está desligado. Se o iPhone está ligado ao rádio neste momento, o rádio usa um Bluetooth próprio, fechado às apps: entra na conta do Norteo."); return; }
     final List<BluetoothDevice> l = telemoveis();
-    if (l.isEmpty()) { avisar("Nenhum telemóvel à vista", "O Android não conhece nenhum telemóvel emparelhado. Se o iPhone está ligado ao rádio neste momento, o rádio usa um Bluetooth próprio, fechado às apps: usa Receber por Wi-Fi."); return; }
+    if (l.isEmpty()) { avisar("Nenhum telemóvel à vista", "O Android não conhece nenhum telemóvel emparelhado. Se o iPhone está ligado ao rádio neste momento, o rádio usa um Bluetooth próprio, fechado às apps: entra na conta do Norteo."); return; }
     if (l.size() == 1) { lerDe(l.get(0), false); return; }
     String[] nomes = new String[l.size()];
     for (int i = 0; i < nomes.length; i++) nomes[i] = nome(l.get(i));
     new AlertDialog.Builder(this).setTitle("Qual é o iPhone?").setItems(nomes, (d, i) -> lerDe(l.get(i), false)).show();
   }
 
-  /** Ao abrir a app, atualiza sozinha a partir do iPhone que já foi lido uma vez. */
+  /** Ao abrir a app, atualiza sozinha: pela conta, se houver sessão, ou do iPhone que já foi lido por Bluetooth. */
   private void lerSozinha() {
-    if (emFalta().length > 0 || Leitura.recente(this)) return;
+    if (emFalta().length > 0) return;
+    if (Conta.quem(this) != null) { if (!Conta.recente(this)) pelaConta(true); return; }
+    if (Leitura.recente(this)) return;
     try { BluetoothDevice d = Leitura.conhecido(this); if (d != null) lerDe(d, true); }
     catch (RuntimeException e) { /* fica o botão */ }
   }
@@ -560,7 +637,7 @@ public class Principal extends Activity {
         String ajuda = e.passo.equals("gravar no rádio") ? "Li os contactos, mas o rádio não os deixou gravar."
             : e.getCause() instanceof Pbap.Recusado ? "O iPhone recusou entregar os contactos. " + AUTORIZAR
             : "Não consegui ler os contactos por Bluetooth. Pode ser a autorização no iPhone, ou o próprio rádio já estar a usar essa ligação. " + AUTORIZAR;
-        fim(e.getMessage(), null, ajuda + "\n\nSe voltar a falhar, usa Receber por Wi-Fi.\n\n(" + e.getMessage() + ")", sozinha);
+        fim(e.getMessage(), null, ajuda + "\n\nSe voltar a falhar, entra na conta do Norteo.\n\n(" + e.getMessage() + ")", sozinha);
       }
     }).start();
   }
@@ -671,7 +748,7 @@ public class Principal extends Activity {
   // ---- ecrã ----
   private void avisar(String titulo, String m) { if (!isFinishing() && !isDestroyed()) aumentar(new AlertDialog.Builder(this).setTitle(titulo).setMessage(m).setPositiveButton("OK", null).show()); }
   private void aumentar(AlertDialog d) { GradientDrawable g = caixa(0xff2c2c2e); g.setCornerRadius(dp(26)); if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new InsetDrawable(g, dp(16))); TextView t = d.findViewById(android.R.id.message); if (t != null) { t.setTextSize(20); t.setTextIsSelectable(true); } }
-  private void ocupado(boolean o) { aLer = o; ler.setEnabled(!o); receber.setEnabled(!o); ler.setAlpha(o ? .5f : 1); receber.setAlpha(o ? .5f : 1); }
+  private void ocupado(boolean o) { aLer = o; ler.setEnabled(!o); receber.setEnabled(!o); entrar.setEnabled(!o); entrar.setAlpha(o ? .5f : 1); sair.setEnabled(!o && Conta.quem(this) != null); ler.setAlpha(o ? .5f : 1); receber.setAlpha(o ? .5f : 1); }
   private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
   private TextView texto(String s, int sp, int cor) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(cor); return t; }
   private GradientDrawable caixa(int cor) { GradientDrawable g = new GradientDrawable(); g.setColor(cor); g.setCornerRadius(dp(12)); return g; }
