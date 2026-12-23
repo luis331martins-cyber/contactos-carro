@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js?v=7";
+import {juntar} from "./juntar.js?v=8";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -86,6 +86,12 @@ export async function descarregar(e,ver){
 export async function apagarEstudo(e){
   await doc(`households/${s.codigo}/files/estudo`,{method:"DELETE"});
   for(let i=0;i<e.partes;i++)await doc(`households/${s.codigo}/files/estudo-${i}`,{method:"DELETE"});
+}
+/* Lê primeiro, para não estragar o que o atalho trouxe entretanto; enviar() também limpa o texto do atalho, senão o contacto voltava. */
+export async function eliminar([nome,numeros]){
+  const l=(await ler()).lista,i=l.findIndex(x=>x[0]===nome&&JSON.stringify(x[1])===JSON.stringify(numeros));
+  if(i<0)throw new Error("MUDOU");
+  l.splice(i,1);await enviar(l);return l;
 }
 /* esvazia em vez de apagar o documento, para o atalho continuar a poder gravar */
 export async function apagar(){await enviar([]);await favoritos(()=>[])}

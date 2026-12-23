@@ -63,6 +63,19 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   // o botão de atualizar traz o que o atalho enviou entretanto
   await p.click('#atualizar');await espera('Atualizado às');assert((await ver()).includes('Novo Amigo|915 000 000'));if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i5.png'});
   assert.equal((await fetch(k.destino,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+n.id_token},body:JSON.stringify({fields:{texto:{stringValue:'@@Novo Amigo\n915 000 000'}}})})).status,200);
+  // eliminar: o contacto ainda está no texto do atalho, é favorito e tem dois números; cancelar não muda nada
+  await sep('contactos');const ana='Dra. Ana Conceição',antes=await ver(),pr={identificador:n.id_token},CT={'Content-Type':'application/json',Authorization:'Bearer '+pr.identificador};
+  assert.equal((await fetch(k.destino,{method:'PATCH',headers:CT,body:JSON.stringify({fields:{texto:{stringValue:'@@Dra. Ana Conceição\n912 345 678\n213 000 000\n@@Chegou Agora\n916 000 000'}}})})).status,200);
+  await p.locator(`#lista .e[aria-label="Favorito: ${ana}"]`).first().click();for(let i=0;i<40&&(await gravado()).length!==2;i++)await p.waitForTimeout(100);assert.equal((await gravado()).length,2);
+  await p.click('#editar');assert.equal(await p.locator('#lista .e').count(),0);assert.equal(await p.locator(`[aria-label="Eliminar ${ana}"]`).count(),1);if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i10.png'});
+  let pergunta='';p.once('dialog',d=>{pergunta=d.message();d.dismiss()});await p.click(`[aria-label="Eliminar ${ana}"]`);assert(pergunta.includes('912 345 678')&&pergunta.includes('213 000 000'));assert.deepEqual(await ver(),antes);
+  p.once('dialog',d=>d.accept());await p.click(`[aria-label="Eliminar ${ana}"]`);await espera('foi eliminado');
+  const certo=antes.filter(x=>!x.startsWith(ana)).concat('Chegou Agora|916 000 000').sort();assert.deepEqual((await ver()).sort(),certo);
+  await p.click('#atualizar');await espera('Atualizado às');assert.deepEqual((await ver()).sort(),certo,'não volta');assert.deepEqual(await gravado(),[['Rui <b>','96']]);
+  await p.click('#editar');assert(await p.locator('#lista .e').count()>0);
+  // repõe, para o teste do rádio encontrar a conta como espera
+  await p.evaluate(async x=>{const c=await import('./conta.js');const l=(await c.ler()).lista.filter(y=>y[0]!=='Chegou Agora');await c.enviar([...l,x])},[ana,[['912 345 678',2],['213 000 000',1]]]);
+  await p.click('#atualizar');await espera('Atualizado às');
   // outra conta não consegue ler os contactos desta
   const cod=await p.evaluate(()=>JSON.parse(localStorage.getItem('contactos:conta')).codigo);
   const o=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:Date.now()+'@x.pt',password:'segredo1',returnSecureToken:true})})).json();

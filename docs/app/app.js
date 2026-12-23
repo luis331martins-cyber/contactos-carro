@@ -1,7 +1,7 @@
-import * as conta from "./conta.js?v=7";
-import {vcard} from "./vcard.js?v=7";
+import * as conta from "./conta.js?v=8";
+import {vcard} from "./vcard.js?v=8";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
-const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
+const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MUDOU:"Esse contacto mudou entretanto. Toca na seta de atualizar e tenta outra vez.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
 let lista=[], favs=[], apagarJa=0;
 function falhou(e){if(FORA.includes(e.message)){conta.sair();ecra("contactos");avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
@@ -11,7 +11,7 @@ function mostrar(quando){
   const n=lista.length;
   $("estado").textContent=n?n+(n===1?" contacto":" contactos"):"Ainda não enviaste contactos.";
   $("primeiro").hidden=!!n;$("quando").textContent=n&&quando?"Contactos atualizados em "+quando.toLocaleString("pt-PT",{dateStyle:"long",timeStyle:"short"}):"";
-  $("procura").hidden=$("apagar").hidden=!n;desenhar();
+  $("procura").hidden=$("apagar").hidden=$("editar").hidden=!n;if(!n)editar(false);desenhar();
 }
 const limpa=n=>n.replace(/[^\d+*#]/g,""), chave=n=>{const d=n.replace(/\D/g,"");return d.length>9?d.slice(-9):d||n};
 const igual=(a,b)=>a[0]===b[0]&&chave(a[1])===chave(b[1]);
@@ -27,13 +27,27 @@ function pessoa(c){
 }
 const molde=document.createElement("template");molde.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12,1.8l3.1,6.5 7.1,0.9 -5.2,4.9 1.3,7.1 -6.3,-3.5 -6.3,3.5 1.3,-7.1 -5.2,-4.9 7.1,-0.9z"/></svg>';
 function pintar(b,c){const f=favs.some(x=>igual(x,c));b.setAttribute("aria-pressed",f);b.setAttribute("aria-label","Favorito: "+c[0])}
+/* Editar: em vez da estrela, um botão vermelho que elimina a pessoa, com todos os números */
+let aEditar=false;
+function editar(x){aEditar=x;$("editar").textContent=x?"OK":"Editar";$("contactos").classList.toggle("aeditar",x)}
+$("editar").onclick=()=>{editar(!aEditar);avisar(aEditar?"Toca no botão vermelho para eliminar.":"");desenhar()};
+function eliminar(c){
+  if(!confirm(`Eliminar ${c[0]}?\n${c[1].map(x=>mostrarNumero(x[0])).join("\n")}\n\nSai do Alô, no iPhone e no rádio. Se ainda estiver na app Contactos, elimina-o lá primeiro.`))return;
+  ocupar(async()=>{
+    await fila;lista=await conta.eliminar(c);
+    // o favorito sai também, a não ser que outra pessoa com o mesmo nome tenha o mesmo número
+    const fica=f=>!c[1].some(x=>igual(f,[c[0],x[0]]))||lista.some(y=>y[1].some(x=>igual(f,[y[0],x[0]])));
+    if(!favs.every(fica)){await conta.favoritos(l=>l.filter(fica));favs=favs.filter(fica)}
+    mostrar(new Date());avisar(c[0]+" foi eliminado do Alô.");
+  },"A eliminar…");
+}
 /* um número por linha, como no rádio */
 function desenhar(){
   const q=simples($("procura").value.trim()), qn=/\p{L}/u.test(q)?"":q.replace(/\D/g,""), l=[];let antes="";
   for(const [nome,ns] of lista){
     if(q&&!simples(nome).includes(q)&&!(qn&&ns.some(x=>x[0].replace(/\D/g,"").includes(qn))))continue;
     if(letra(nome)!==antes)l.push(novo("li","l",antes=letra(nome)));
-    for(const [n] of ns){const c=[nome,n],e=novo("li"),b=novo("button","e");b.append(molde.content.cloneNode(true));pintar(b,c);b.onclick=()=>trocar(c,b);e.append(pessoa(c),b);l.push(e)}
+    ns.forEach(([n],k)=>{const c=[nome,n],e=novo("li"),b=novo("button","e");b.append(molde.content.cloneNode(true));pintar(b,c);b.onclick=()=>trocar(c,b);e.append(pessoa(c));if(!aEditar)e.append(b);else if(!k){const x=novo("button","x");x.append(novo("span","","−"));x.setAttribute("aria-label","Eliminar "+nome);x.onclick=()=>eliminar([nome,ns]);e.append(x)}l.push(e)});
   }
   $("lista").replaceChildren(...l);desenharFavs();
 }
@@ -54,7 +68,7 @@ function ecra(p=pagina){
   document.querySelectorAll("[data-pagina]").forEach(b=>b.dataset.pagina===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("atualizar").hidden=!d||p==="teclado";$("titulo").textContent=d?PAGINAS[p]:"Alô";
 }
-const ir=p=>{avisar("");ecra(p);scrollTo(0,0);if(p==="definicoes")verEstudo()};
+const ir=p=>{avisar("");if(aEditar){editar(false);desenhar()}ecra(p);scrollTo(0,0);if(p==="definicoes")verEstudo()};
 document.querySelectorAll("[data-pagina]").forEach(b=>b.onclick=()=>ir(b.dataset.pagina));
 function marcar(m){marcado=m.slice(0,40);$("marcado").textContent=marcado?"\u200e"+marcado:"";marcado?$("ligar").href="tel:"+encodeURIComponent(marcado):$("ligar").removeAttribute("href")}
 document.querySelectorAll("[data-t]").forEach(b=>{
@@ -102,7 +116,7 @@ $("ebaixar").onclick=async()=>{
 };
 $("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v7", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v8", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);

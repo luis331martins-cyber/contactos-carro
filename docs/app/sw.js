@@ -1,6 +1,6 @@
 /* Guarda só os ficheiros da app, para abrir depressa e nunca misturar versões. Os contactos vão sempre à conta.
    Ao mudar ficheiros sobe o número aqui, em VERSAO (app.js) e nos ?v= (o teste confere). "alo-" separa-a das outras apps deste endereço. */
-const VERSION="alo-v7";
+const VERSION="alo-v8";
 const SHELL=["./","app.js","conta.js","juntar.js","vcard.js","icone.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{
