@@ -12,8 +12,17 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,8 +30,10 @@ import android.os.ParcelUuid;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
 import android.text.Editable;
+import android.text.SpannableString;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,10 +60,12 @@ import java.util.Map;
 
 @SuppressLint({"MissingPermission", "SetTextI18n"}) // as permissões são pedidas ao abrir e as falhas tratadas
 public class Principal extends Activity {
-  private static final int FUNDO = 0xff111418, CAIXA = 0xff232930, AZUL = 0xff1565c0, CLARO = 0xffc3cad2, VERDE = 0xff2e7d32, AMARELO = 0xffffc107;
+  private static final int FUNDO = 0xff000000, CAIXA = 0xff1c1c1e, TECLA = 0xff333336, AZUL = 0xff0a84ff, CLARO = 0xffa1a1a8, VERDE = 0xff30d158, AMARELO = 0xffffd60a, LINHA = 0xff38383a;
   private static final int FAVORITOS = 0, CONTACTOS = 1, TECLADO = 2, IPHONE = 3;
+  private static final String[] NOMES = {"Favoritos", "Contactos", "Teclado", "iPhone"};
   private final List<String[]> todos = new ArrayList<>(), visiveis = new ArrayList<>();
-  private TextView estado;
+  private LinearLayout cabeca;
+  private TextView titulo, estado;
   private EditText procura;
   private Button ler, receber;
   private BaseAdapter adaptador, adaptadorFavoritos;
@@ -74,13 +87,16 @@ public class Principal extends Activity {
     tudo.setBackgroundColor(FUNDO);
     tudo.setPadding(dp(20), dp(12), dp(20), 0);
     tudo.setFocusableInTouchMode(true); // para a pesquisa não abrir logo o teclado
-    LinearLayout barra = new LinearLayout(this);
-    String[] nomes = {"Favoritos", "Contactos", "Teclado", "iPhone"};
-    for (int i = 0; i < 4; i++) { final int n = i; separadores[i] = botao(barra, nomes[i], CAIXA, v -> mostrar(n)); }
-    tudo.addView(barra);
-    estado = texto("", 18, CLARO);
-    estado.setPadding(dp(4), dp(8), dp(4), dp(8));
-    tudo.addView(estado);
+    cabeca = new LinearLayout(this);
+    cabeca.setGravity(Gravity.BOTTOM);
+    titulo = texto("", 34, Color.WHITE);
+    titulo.setTypeface(Typeface.DEFAULT_BOLD);
+    cabeca.addView(titulo);
+    estado = texto("", 17, CLARO);
+    estado.setPadding(dp(16), 0, 0, dp(6));
+    cabeca.addView(estado, new LinearLayout.LayoutParams(0, -2, 1));
+    cabeca.setPadding(0, 0, 0, dp(8));
+    tudo.addView(cabeca);
     LinearLayout contactos = coluna();
     procura = new EditText(this);
     procura.setHint("Procurar");
@@ -89,7 +105,7 @@ public class Principal extends Activity {
     procura.setTextColor(Color.WHITE);
     procura.setHintTextColor(CLARO);
     procura.setBackground(caixa(CAIXA));
-    procura.setPadding(dp(16), dp(12), dp(16), dp(12));
+    procura.setPadding(dp(16), dp(10), dp(16), dp(10));
     procura.addTextChangedListener(new TextWatcher() {
       @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
       @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
@@ -104,32 +120,44 @@ public class Principal extends Activity {
       @Override public View getView(int i, View v, ViewGroup g) {
         LinearLayout l = (LinearLayout) v;
         if (l == null) {
-          l = new LinearLayout(Principal.this);
-          l.setGravity(Gravity.CENTER_VERTICAL);
-          l.setPadding(dp(8), 0, 0, 0);
-          TextView nome = texto("", 22, Color.WHITE), num = texto("", 20, CLARO);
+          l = coluna();
+          TextView letra = texto("", 18, CLARO);
+          letra.setTypeface(Typeface.DEFAULT_BOLD);
+          letra.setPadding(0, dp(12), 0, dp(4));
+          l.addView(letra);
+          LinearLayout f = new LinearLayout(Principal.this);
+          f.setGravity(Gravity.CENTER_VERTICAL);
+          TextView nome = texto("", 22, Color.WHITE), num = texto("", 18, CLARO), estrela = texto("", 30, CLARO);
           nome.setSingleLine(true);
           nome.setEllipsize(TextUtils.TruncateAt.END);
-          num.setPadding(dp(16), 0, 0, 0);
-          l.addView(nome, new LinearLayout.LayoutParams(0, -2, 1));
-          l.addView(num);
-          TextView estrela = texto("", 32, CLARO);
+          nome.setPadding(dp(14), 0, dp(14), 0);
           estrela.setGravity(Gravity.CENTER);
-          l.addView(estrela, new LinearLayout.LayoutParams(dp(80), dp(68)));
+          f.addView(iniciais(18), new LinearLayout.LayoutParams(dp(46), dp(46)));
+          f.addView(nome, new LinearLayout.LayoutParams(0, -2, 1));
+          f.addView(num);
+          f.addView(estrela, new LinearLayout.LayoutParams(dp(80), dp(68)));
+          l.addView(f);
         }
         final String[] c = visiveis.get(i);
-        TextView estrela = (TextView) l.getChildAt(2);
+        String letra = letra(c[0]);
+        l.getChildAt(0).setVisibility(i == 0 || !letra.equals(letra(visiveis.get(i - 1)[0])) ? View.VISIBLE : View.GONE);
+        ((TextView) l.getChildAt(0)).setText(letra);
+        LinearLayout fila = (LinearLayout) l.getChildAt(1);
+        ((TextView) fila.getChildAt(0)).setText(iniciais(c[0]));
+        ((TextView) fila.getChildAt(1)).setText(c[0]);
+        ((TextView) fila.getChildAt(2)).setText(c[1]);
+        TextView estrela = (TextView) fila.getChildAt(3);
         boolean f = favoritos.tem(c);
         estrela.setText(f ? "★" : "☆");
         estrela.setTextColor(f ? AMARELO : CLARO);
         estrela.setContentDescription((f ? "Tirar dos favoritos: " : "Pôr nos favoritos: ") + c[0]);
         estrela.setOnClickListener(x -> { favoritos.trocar(c); notifyDataSetChanged(); adaptadorFavoritos.notifyDataSetChanged(); });
-        ((TextView) l.getChildAt(0)).setText(visiveis.get(i)[0]);
-        ((TextView) l.getChildAt(1)).setText(visiveis.get(i)[1]);
         return l;
       }
     };
     lista.setAdapter(adaptador);
+    lista.setDivider(new ColorDrawable(LINHA));
+    lista.setDividerHeight(1);
     lista.setOnItemClickListener((p, v, i, id) -> perguntar(visiveis.get(i)));
     contactos.addView(lista, new LinearLayout.LayoutParams(-1, 0, 1));
     paginas[FAVORITOS] = paginaFavoritos();
@@ -137,6 +165,21 @@ public class Principal extends Activity {
     paginas[TECLADO] = paginaTeclado();
     paginas[IPHONE] = paginaIphone();
     for (View p : paginas) tudo.addView(p, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout barra = new LinearLayout(this);
+    int[] icones = {R.drawable.estrela, R.drawable.pessoa, R.drawable.teclas, R.drawable.telemovel};
+    for (int i = 0; i < 4; i++) {
+      final int n = i;
+      Button x = separadores[i] = botao(barra, NOMES[i], FUNDO, v -> mostrar(n));
+      x.setTextSize(14);
+      x.setTypeface(Typeface.DEFAULT);
+      x.setPadding(0, dp(9), 0, dp(6));
+      x.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(icones[i]).mutate(), null, null);
+      x.setCompoundDrawablePadding(dp(2));
+    }
+    View risco = new View(this);
+    risco.setBackgroundColor(LINHA);
+    tudo.addView(risco, new LinearLayout.LayoutParams(-1, 1));
+    tudo.addView(barra);
     setContentView(tudo);
     mostrar(favoritos.lista.isEmpty() ? CONTACTOS : FAVORITOS);
     pedirPermissoes();
@@ -148,9 +191,12 @@ public class Principal extends Activity {
     pagina = n;
     for (int i = 0; i < 4; i++) {
       paginas[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
-      separadores[i].setBackground(caixa(i == n ? AZUL : CAIXA));
+      separadores[i].setTextColor(i == n ? AZUL : CLARO);
+      separadores[i].getCompoundDrawables()[1].setTint(i == n ? AZUL : CLARO);
       separadores[i].setSelected(i == n);
     }
+    titulo.setText(NOMES[n]);
+    cabeca.setVisibility(n == TECLADO ? View.GONE : View.VISIBLE); // no teclado o espaço é para as teclas
     estado.setVisibility(n == CONTACTOS || n == IPHONE ? View.VISIBLE : View.GONE);
     ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(procura.getWindowToken(), 0);
   }
@@ -159,12 +205,11 @@ public class Principal extends Activity {
 
   private View paginaFavoritos() {
     LinearLayout l = coluna();
-    l.setPadding(0, dp(12), 0, 0);
     TextView vazio = texto("Ainda não tens favoritos. Em Contactos, toca na estrela ao lado de um nome.", 22, CLARO);
     vazio.setGravity(Gravity.CENTER);
     GridView g = new GridView(this);
     g.setNumColumns(GridView.AUTO_FIT);
-    g.setColumnWidth(dp(260));
+    g.setColumnWidth(dp(210));
     g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
     g.setHorizontalSpacing(dp(12));
     g.setVerticalSpacing(dp(12));
@@ -179,15 +224,18 @@ public class Principal extends Activity {
           c.setGravity(Gravity.CENTER);
           c.setBackground(caixa(CAIXA));
           c.setPadding(dp(12), 0, dp(12), 0);
-          c.setLayoutParams(new GridView.LayoutParams(-1, dp(120)));
-          TextView nome = texto("", 26, Color.WHITE), num = texto("", 18, CLARO);
+          c.setLayoutParams(new GridView.LayoutParams(-1, dp(176)));
+          c.addView(iniciais(30), new LinearLayout.LayoutParams(dp(76), dp(76)));
+          TextView nome = texto("", 24, Color.WHITE), num = texto("", 16, CLARO);
+          nome.setPadding(0, dp(8), 0, 0);
           nome.setSingleLine(true);
           nome.setEllipsize(TextUtils.TruncateAt.END);
-          c.addView(nome);
-          c.addView(num);
+          c.addView(nome, new LinearLayout.LayoutParams(-2, -2));
+          c.addView(num, new LinearLayout.LayoutParams(-2, -2));
         }
-        ((TextView) c.getChildAt(0)).setText(favoritos.lista.get(i)[0]);
-        ((TextView) c.getChildAt(1)).setText(favoritos.lista.get(i)[1]);
+        ((TextView) c.getChildAt(0)).setText(iniciais(favoritos.lista.get(i)[0]));
+        ((TextView) c.getChildAt(1)).setText(favoritos.lista.get(i)[0]);
+        ((TextView) c.getChildAt(2)).setText(favoritos.lista.get(i)[1]);
         return c;
       }
     };
@@ -201,51 +249,141 @@ public class Principal extends Activity {
 
   private View paginaTeclado() {
     LinearLayout l = coluna();
-    l.setPadding(0, dp(8), 0, dp(12));
-    LinearLayout cima = new LinearLayout(this);
-    marcado = texto("", 34, Color.WHITE);
+    l.setGravity(Gravity.CENTER_HORIZONTAL);
+    l.setPadding(0, 0, 0, dp(8));
+    marcado = texto("", 36, Color.WHITE);
     marcado.setSingleLine(true);
     marcado.setEllipsize(TextUtils.TruncateAt.START);
     marcado.setGravity(Gravity.CENTER);
-    cima.addView(marcado, new LinearLayout.LayoutParams(0, -1, 3));
-    Button apagar = botao(cima, "Apagar", CAIXA, v -> { String s = marcado.getText().toString(); if (!s.isEmpty()) marcado.setText(s.substring(0, s.length() - 1)); });
-    apagar.setOnLongClickListener(v -> { marcado.setText(""); return true; });
-    l.addView(cima, new LinearLayout.LayoutParams(-1, dp(64)));
+    l.addView(marcado, new LinearLayout.LayoutParams(-1, dp(56)));
+    String[] letras = {"", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"};
     for (String linha : new String[] {"123", "456", "789", "*0#"}) {
-      LinearLayout f = new LinearLayout(this);
+      LinearLayout f = filaDeTeclas(l);
       for (final char t : linha.toCharArray()) {
-        Button b = botao(f, t == '0' ? "0 +" : String.valueOf(t), CAIXA, v -> tecla(t));
-        b.setTextSize(28);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setPadding(0, 0, 0, 0);
+        String s = t == '0' ? "+" : t >= '1' && t <= '9' ? letras[t - '0'] : null;
+        SpannableString x = new SpannableString(s == null ? String.valueOf(t) : t + "\n" + s);
+        if (s != null && !s.isEmpty()) x.setSpan(new RelativeSizeSpan(.36f), 2, x.length(), 0);
+        Button b = redondo(f, x, TECLA, v -> tecla(t));
+        b.setTextSize(31);
+        b.setContentDescription(String.valueOf(t));
         if (t == '0') b.setOnLongClickListener(v -> { tecla('+'); return true; });
       }
-      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
-      p.topMargin = dp(8);
-      l.addView(f, p);
     }
-    LinearLayout baixo = new LinearLayout(this);
-    botao(baixo, "Ligar", VERDE, v -> { if (marcado.length() > 0) ligar(marcado.getText().toString()); }).setTextSize(26);
-    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(72));
-    p.topMargin = dp(8);
-    l.addView(baixo, p);
+    LinearLayout f = filaDeTeclas(l);
+    f.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1));
+    icone(redondo(f, "", VERDE, v -> { if (marcado.length() > 0) ligar(marcado.getText().toString()); }), R.drawable.telefone, "Ligar");
+    Button apagar = redondo(f, "", FUNDO, v -> { String s = marcado.getText().toString(); if (!s.isEmpty()) marcado.setText(s.substring(0, s.length() - 1)); });
+    apagar.setOnLongClickListener(v -> { marcado.setText(""); return true; });
+    icone(apagar, R.drawable.apagar, "Apagar");
     return l;
+  }
+
+  private LinearLayout filaDeTeclas(LinearLayout l) {
+    LinearLayout f = new LinearLayout(this);
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(360), 0, 1);
+    p.topMargin = dp(8);
+    l.addView(f, p);
+    return f;
+  }
+
+  /** Tecla redonda que se ajusta à altura do ecrã; toda a célula à volta também conta como toque. */
+  private Button redondo(LinearLayout f, CharSequence s, int cor, View.OnClickListener o) {
+    Button b = botao(f, "", cor, o);
+    b.setText(s);
+    b.setTypeface(Typeface.DEFAULT);
+    b.setMinHeight(0);
+    b.setMinimumHeight(0);
+    b.setPadding(0, 0, 0, 0);
+    b.setIncludeFontPadding(false);
+    b.setLineSpacing(0, .85f);
+    b.setBackground(new Circulo(cor));
+    ((LinearLayout.LayoutParams) b.getLayoutParams()).setMarginStart(0);
+    return b;
+  }
+
+  private void icone(Button b, int qual, String nome) {
+    b.setContentDescription(nome);
+    ((Circulo) b.getBackground()).icone = getDrawable(qual);
+  }
+
+  /** Círculo ao centro, com o maior diâmetro que couber. */
+  static final class Circulo extends Drawable {
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int cor;
+    private Drawable icone;
+    Circulo(int cor) { this.cor = cor; }
+    @Override public void draw(Canvas c) {
+      Rect r = getBounds();
+      boolean premido = false;
+      for (int e : getState()) premido |= e == android.R.attr.state_pressed;
+      p.setColor(premido ? 0xff6b6b70 : cor);
+      c.drawCircle(r.exactCenterX(), r.exactCenterY(), Math.min(r.width(), r.height()) / 2f, p);
+      if (icone == null) return;
+      int m = Math.round(Math.min(r.width(), r.height()) * .22f);
+      icone.setBounds(r.centerX() - m, r.centerY() - m, r.centerX() + m, r.centerY() + m);
+      icone.draw(c);
+    }
+    @Override public boolean isStateful() { return true; }
+    @Override protected boolean onStateChange(int[] s) { invalidateSelf(); return true; }
+    @Override public void setAlpha(int a) { }
+    @Override public void setColorFilter(ColorFilter f) { }
+    @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+  }
+
+  // ---- iniciais ----
+  private TextView iniciais(int sp) {
+    TextView t = texto("", sp, Color.WHITE);
+    t.setTypeface(Typeface.DEFAULT_BOLD);
+    t.setGravity(Gravity.CENTER);
+    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xff9a9ca8, 0xff6b6d78});
+    g.setShape(GradientDrawable.OVAL);
+    t.setBackground(g);
+    return t;
+  }
+
+  static String iniciais(String nome) {
+    StringBuilder s = new StringBuilder();
+    String[] p = nome.trim().split("\\s+");
+    for (int i : p.length > 1 ? new int[] {0, p.length - 1} : new int[] {0}) if (!p[i].isEmpty() && Character.isLetter(p[i].codePointAt(0))) s.appendCodePoint(Character.toUpperCase(p[i].codePointAt(0)));
+    return s.length() == 0 ? "#" : s.toString();
+  }
+
+  private static String letra(String nome) {
+    String s = simples(nome.trim());
+    return s.isEmpty() || !Character.isLetter(s.charAt(0)) ? "#" : s.substring(0, 1).toUpperCase(Locale.ROOT);
   }
 
   private void tecla(char c) { if (marcado.length() < 40) marcado.append(String.valueOf(c)); }
 
   private View paginaIphone() {
     LinearLayout l = coluna();
-    LinearLayout f = new LinearLayout(this);
-    ler = botao(f, "Ler do iPhone", AZUL, v -> escolherTelemovel());
-    receber = botao(f, "Receber por Wi-Fi", CAIXA, v -> abrirRecebedor());
-    botao(f, "Diagnóstico", CAIXA, v -> diagnostico());
-    l.addView(f, new LinearLayout.LayoutParams(-1, dp(88)));
+    LinearLayout f = coluna();
+    f.setBackground(caixa(CAIXA));
+    ler = linha(f, "Ler do iPhone", v -> escolherTelemovel());
+    receber = linha(f, "Receber por Wi-Fi", v -> abrirRecebedor());
+    linha(f, "Diagnóstico", v -> diagnostico());
+    l.addView(f);
     TextView t = texto("Toca em Ler do iPhone uma vez, com ele ligado ao rádio. Depois os contactos atualizam-se sozinhos.\n\nSe o Bluetooth não der, usa Receber por Wi-Fi.", 20, CLARO);
     t.setPadding(dp(4), dp(20), dp(4), 0);
     l.addView(t);
     return l;
+  }
+
+  private Button linha(LinearLayout onde, String s, View.OnClickListener o) {
+    if (onde.getChildCount() > 0) {
+      View r = new View(this);
+      r.setBackgroundColor(LINHA);
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 1);
+      p.setMarginStart(dp(20));
+      onde.addView(r, p);
+    }
+    Button b = botao(onde, s, CAIXA, o);
+    b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(72)));
+    b.setTypeface(Typeface.DEFAULT);
+    b.setTextColor(AZUL);
+    b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    b.setPadding(dp(20), 0, dp(20), 0);
+    return b;
   }
 
   // ---- permissões ----
@@ -314,7 +452,8 @@ public class Principal extends Activity {
       b.setTextColor(Color.WHITE);
       b.setMinHeight(dp(80));
       b.setMinWidth(dp(180));
-      b.setBackground(caixa(q == AlertDialog.BUTTON_POSITIVE ? VERDE : 0xff3a424b));
+      b.setTypeface(Typeface.DEFAULT_BOLD);
+      b.setBackground(caixa(q == AlertDialog.BUTTON_POSITIVE ? VERDE : 0xff48484a));
       ((ViewGroup.MarginLayoutParams) b.getLayoutParams()).setMarginStart(dp(12));
     }
   }
@@ -504,7 +643,7 @@ public class Principal extends Activity {
 
   // ---- ecrã ----
   private void avisar(String titulo, String m) { if (!isFinishing() && !isDestroyed()) aumentar(new AlertDialog.Builder(this).setTitle(titulo).setMessage(m).setPositiveButton("OK", null).show()); }
-  private static void aumentar(AlertDialog d) { TextView t = d.findViewById(android.R.id.message); if (t != null) { t.setTextSize(20); t.setTextIsSelectable(true); } }
+  private void aumentar(AlertDialog d) { GradientDrawable g = caixa(0xff2c2c2e); g.setCornerRadius(dp(26)); if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new InsetDrawable(g, dp(16))); TextView t = d.findViewById(android.R.id.message); if (t != null) { t.setTextSize(20); t.setTextIsSelectable(true); } }
   private void ocupado(boolean o) { aLer = o; ler.setEnabled(!o); receber.setEnabled(!o); ler.setAlpha(o ? .5f : 1); receber.setAlpha(o ? .5f : 1); }
   private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
   private TextView texto(String s, int sp, int cor) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(cor); return t; }

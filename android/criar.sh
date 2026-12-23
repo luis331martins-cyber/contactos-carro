@@ -7,9 +7,9 @@ set -euo pipefail
 saida=$(realpath -m "$1"); cd "$(dirname "$0")"; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir "$t/c"
 "$FERRAMENTAS/aapt2" compile --dir res -o "$t/res.zip"
-"$FERRAMENTAS/aapt2" link -I "$ANDROID_JAR" --manifest AndroidManifest.xml -o "$t/a.apk" "$t/res.zip"
+"$FERRAMENTAS/aapt2" link --java "$t/g" -I "$ANDROID_JAR" --manifest AndroidManifest.xml -o "$t/a.apk" "$t/res.zip"
 # -parameters: sem isto, o Java 21 faz falhar o d8 nas classes anónimas
-javac -parameters -nowarn -Xlint:-options -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$t/c" $(find src -name "*.java")
+javac -parameters -nowarn -Xlint:-options -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$t/c" $(find src "$t/g" -name "*.java")
 "$FERRAMENTAS/d8" --release --min-api 21 --lib "$ANDROID_JAR" --output "$t" $(find "$t/c" -name "*.class")
 (cd "$t" && zip -q a.apk classes.dex)
 "$FERRAMENTAS/zipalign" -f 4 "$t/a.apk" "$t/b.apk"
