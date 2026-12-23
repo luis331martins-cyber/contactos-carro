@@ -401,6 +401,7 @@ public class Principal extends Activity {
     LinearLayout g = grupo(l);
     versao = linha(g, "Atualizar a app (" + Versao.minha(this).versionName + ")", v -> atualizarApp());
     linha(g, "App que faz a chamada", v -> escolherAppDeChamadas());
+    linha(g, "Estudar o Bluetooth do rádio", v -> estudar());
     linha(g, "Diagnóstico", v -> diagnostico());
     receber = linha(g, "Receber por Wi-Fi", v -> abrirRecebedor());
     ler = linha(g, "Ler do iPhone por Bluetooth", v -> escolherTelemovel());
@@ -623,15 +624,24 @@ public class Principal extends Activity {
     aumentar(d);
   }
 
+  /** A app de Bluetooth do fabricante, quando só se deixa abrir; "" se não houver. */
+  private String bluetoothDoRadio(Map<String, String> m) {
+    for (Map.Entry<String, String> e : m.entrySet()) if (e.getValue().isEmpty() && e.getKey().matches("(?i).*([._]bt|bluetooth|btphone).*")) return e.getKey();
+    return "";
+  }
+
   /** Pela app escolhida; senão, liga logo se o iPhone for um telefone do Android; senão, abre o telefone do rádio com o número escrito. */
   private void ligar(String numero) {
     Uri tel = Uri.fromParts("tel", numero, null);
     String app = Leitura.notas(this).getString("app_chamadas", "");
+    // marcar no telefone do Android ligava pelo cartão do rádio, com outro número
+    if (app.isEmpty() && iphone() == null) app = bluetoothDoRadio(appsDeTelefone());
     if (!app.isEmpty()) try {
       String modo = appsDeTelefone().get(app);
       if (modo != null && !modo.isEmpty()) { startActivity(new Intent(modo, tel).setPackage(app)); return; }
       if (modo != null) {
         ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("número", numero));
+        Toast.makeText(this, "Número copiado: " + numero, Toast.LENGTH_LONG).show();
         startActivity(getPackageManager().getLaunchIntentForPackage(app));
         return;
       }
@@ -806,6 +816,28 @@ public class Principal extends Activity {
       return;
     }
     verVersao(false);
+  }
+
+  // ---- estudar a app de Bluetooth do rádio ----
+  private void estudar() {
+    Toast.makeText(this, "A ver as apps de Bluetooth do rádio…", Toast.LENGTH_SHORT).show();
+    final Context c = getApplicationContext();
+    new Thread(() -> {
+      String m;
+      try { m = Estudo.fazer(c); } catch (IOException | RuntimeException e) { m = null; }
+      final String s = m;
+      runOnUiThread(() -> {
+        if (isFinishing()) return;
+        if (s == null) { avisar("Nada para estudar", "Não encontrei nenhuma app de Bluetooth do fabricante neste rádio."); return; }
+        aumentar(new AlertDialog.Builder(this).setTitle("Bluetooth do rádio").setMessage(s).setPositiveButton("Partilhar ficheiro", (x, i) -> partilharEstudo()).setNegativeButton("Fechar", null).show());
+      });
+    }).start();
+  }
+
+  private void partilharEstudo() {
+    Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, Estudo.FICHEIRO).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    i.setClipData(ClipData.newRawUri("", Estudo.FICHEIRO)); // sem isto, a autorização de leitura não passa pela lista de apps
+    startActivity(Intent.createChooser(i, "Enviar para"));
   }
 
   // ---- diagnóstico ----
