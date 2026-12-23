@@ -1,7 +1,7 @@
 # Contactos do iPhone
 
 App para o rádio do carro (Android 5 ou mais recente): copia os contactos do iPhone para os contactos do Android, por Bluetooth (PBAP) ou por
-Wi-Fi, atualiza-os quando o iPhone se liga e pede as chamadas ao telefone do rádio. Os contactos não saem dos dois aparelhos.
+Wi-Fi, atualiza-os quando o iPhone se liga, tem favoritos e teclado, e pede as chamadas ao telefone do rádio. Os contactos não saem dos dois aparelhos.
 
 - **Descarregar:** [`docs/ContactosCarro.apk`](docs/ContactosCarro.apk)
 - `docs/`: página para descarregar e demonstração com contactos inventados

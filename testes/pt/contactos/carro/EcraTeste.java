@@ -69,6 +69,7 @@ public class EcraTeste {
   void abrir() throws Exception { c = Robolectric.buildActivity(Principal.class).setup(); a = c.get(); esperar(); }
   static void esperar() throws Exception { for (int i = 0; i < 12; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } }
   static List<View> vistas(View v) { List<View> l = new ArrayList<>(); l.add(v); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) l.addAll(vistas(((ViewGroup) v).getChildAt(i))); return l; }
+  static TextView procurarTexto(View v, String s) { for (View x : vistas(v)) if (x instanceof TextView && ((TextView) x).getText().toString().equals(s)) return (TextView) x; return null; }
   void tocar(String s) throws Exception { for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof Button && ((Button) v).getText().toString().equals(s)) { assertTrue(v.performClick()); esperar(); return; } fail(s); }
   String ecra() { StringBuilder s = new StringBuilder(); for (View v : vistas(a.getWindow().getDecorView())) if (v instanceof TextView) s.append(((TextView) v).getText()).append("\n"); return s.toString(); }
   static String janela() { AlertDialog d = ShadowAlertDialog.getLatestAlertDialog(); return ((TextView) d.findViewById(android.R.id.message)).getText().toString(); }
@@ -173,5 +174,33 @@ public class EcraTeste {
     Leitura.notas(x).edit().putLong("quando", 0).commit();
     new AoLigar().onReceive(x, i); assertEquals(1, js.getAllPendingJobs().size());
     abrir(); assertTrue(ecra(), ecra().contains("A atualizar os contactos"));
+  }
+
+  @Test public void favoritosETeclado() throws Exception {
+    Shadows.shadowOf((android.app.Application) RuntimeEnvironment.getApplication()).grantPermissions("android.permission.CALL_PHONE", "android.permission.READ_PHONE_STATE");
+    Context x = RuntimeEnvironment.getApplication();
+    StringBuilder v = new StringBuilder(); String[] g = {"Ana Ferreira", "Carlos Mendes", "Casa", "Mãe", "Oficina", "Rui Almeida", "Sofia Martins com um nome mesmo muito comprido"};
+    for (int i = 0; i < g.length; i++) v.append("BEGIN:VCARD\nFN:").append(g[i]).append("\nTEL:55501").append(10 + i).append("\nEND:VCARD\n");
+    Leitura.gravar(x, v.toString().getBytes(StandardCharsets.UTF_8));
+    abrir(); foto(a.getWindow().getDecorView(), "contactos");
+    ListView l = null; GridView gr = null; for (View w : vistas(a.getWindow().getDecorView())) { if (w instanceof ListView) l = (ListView) w; if (w instanceof GridView) gr = (GridView) w; }
+    for (int i : new int[] {3, 2, 6, 0}) { ((ViewGroup) l.getAdapter().getView(i, null, l)).getChildAt(2).performClick(); esperar(); }
+    assertEquals(4, gr.getAdapter().getCount()); assertNull("a estrela não liga", Shadows.shadowOf(a).getNextStartedActivity());
+    ((ViewGroup) l.getChildAt(0)).getChildAt(2).performClick(); assertEquals(3, gr.getAdapter().getCount());
+    // a mãe mudou de número no iPhone; ao reabrir, o favorito acompanha e a app abre nos favoritos
+    Leitura.gravar(x, v.toString().replace("5550113", "5550199").getBytes(StandardCharsets.UTF_8));
+    c.destroy(); abrir();
+    for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof GridView) gr = (GridView) w;
+    assertTrue(gr.isShown()); assertEquals("5550199", ((String[]) gr.getAdapter().getItem(0))[1]); foto(a.getWindow().getDecorView(), "favoritos");
+    gr.performItemClick(gr.getChildAt(0), 0, 0); esperar(); foto(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), "ligar");
+    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick(); esperar();
+    assertEquals("5550199", Shadows.shadowOf(a).getNextStartedActivity().getData().getSchemeSpecificPart());
+
+    tocar("Teclado"); tocar("Ligar"); assertNull("sem número não liga", Shadows.shadowOf(a).getNextStartedActivity());
+    for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof Button && ((Button) w).getText().toString().equals("0 +")) w.performLongClick();
+    for (String t : "3 5 1 9 * 0 # 7".split(" ")) tocar(t.equals("0") ? "0 +" : t);
+    tocar("Apagar"); assertNotNull(ecra(), procurarTexto(a.getWindow().getDecorView(), "+3519*0#")); foto(a.getWindow().getDecorView(), "teclado");
+    tocar("Ligar"); assertEquals("+3519*0#", Shadows.shadowOf(a).getNextStartedActivity().getData().getSchemeSpecificPart());
+    tocar("iPhone"); foto(a.getWindow().getDecorView(), "iphone");
   }
 }

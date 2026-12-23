@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Contactos do rádio</title>
-<meta name="claude:search" content="Demonstração de uma app de contactos para o rádio do carro. Procura-se um nome, toca-se nele e confirma-se a chamada, tudo a fingir e com contactos inventados. Ecrã escuro com três botões em cima e a lista por baixo, como a agenda de um telefone.">
+<meta name="claude:search" content="Demonstração de uma app de contactos para o rádio do carro. Tem favoritos em botões grandes, lista com pesquisa, teclado para marcar números e a ligação ao iPhone, tudo a fingir e com contactos inventados. Ecrã escuro com quatro separadores em cima, como a app de telefone de um carro.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:dark;--fundo:#111418;--caixa:#232930;--azul:#1565c0;--claro:#c3cad2}
@@ -12,16 +12,20 @@ html,body{height:100%}
 body{margin:0;background:var(--fundo);color:#fff;font:17px/1.45 Roboto,-apple-system,system-ui,sans-serif}
 main{height:100%;max-width:1240px;margin:auto;padding:12px 16px 0;display:flex;flex-direction:column;gap:10px}
 main>p{margin:0;color:var(--claro);font-size:15px}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+nav button{font-size:clamp(13.5px,3.7vw,17px);padding:4px}nav,.tres{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+section{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding-bottom:12px}[hidden]{display:none!important}
+section p{margin:0;color:var(--claro)}
+#f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;overflow-y:auto}#f button{min-height:112px;text-align:left;padding:12px;font-size:21px;font-weight:400}#f span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#f span+span{color:var(--claro);font-size:15px;margin-top:4px}
+#num{flex:1;font-size:30px;text-align:center;align-self:center;overflow:hidden;white-space:nowrap}.cima{display:flex;min-height:64px;gap:10px}.cima button{flex:0 0 30%}#t{flex:1;grid-auto-rows:minmax(0,1fr)}#t button{min-height:0;font-size:26px}
 button{font:600 17px/1.2 inherit;font-family:inherit;color:#fff;background:var(--caixa);border:0;border-radius:12px;min-height:64px;padding:8px;cursor:pointer}
 button:disabled{opacity:.5}
-.azul{background:var(--azul)}
+.azul,nav [aria-pressed=true]{background:var(--azul)}.verde{background:#2e7d32;font-size:23px}
 input{font:inherit;font-size:19px;width:100%;color:#fff;background:var(--caixa);border:0;border-radius:12px;padding:13px 16px}
 input::placeholder{color:var(--claro);opacity:1}
 :focus-visible{outline:3px solid #8fc1ff;outline-offset:2px}
 ul{list-style:none;margin:0 -16px;padding:0 16px;overflow-y:auto;flex:1}
-li{border-bottom:1px solid #2a3037}
-li button{width:100%;background:none;border-radius:0;display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:400;font-size:19px;text-align:left;padding:12px 4px}
+li{display:flex;border-bottom:1px solid #2a3037}
+li button:last-child{background:none!important;flex:0 0 60px;justify-content:center;font-size:28px;color:var(--claro);padding:0}li button[aria-pressed=true]{color:#ffc107!important}li button:first-child{flex:1;background:none;border-radius:0;display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:400;font-size:19px;text-align:left;padding:12px 4px}
 li span:last-child{color:var(--claro);font-size:17px;white-space:nowrap}
 dialog{color:#fff;background:#1a1d20;border:0;border-radius:24px;padding:24px;width:min(560px,calc(100% - 32px))}
 dialog::backdrop{background:#000a}
@@ -33,23 +37,27 @@ dialog div{display:flex;gap:10px}dialog div button{flex:1;min-height:56px}
 <body>
 <main>
 <p>Demonstração: contactos inventados, não liga a ninguém.</p>
-<nav><button class="azul" id="ler">Ler do iPhone</button><button id="wifi">Receber por Wi-Fi</button><button id="diag">Diagnóstico</button></nav>
-<p id="estado" role="status"></p>
-<input id="procura" type="search" placeholder="Procurar" aria-label="Procurar contacto" autocomplete="off">
-<ul id="lista"></ul>
+<nav id="abas"></nav>
+<section id="p0"><div id="f"></div><p id="semf">Ainda não tens favoritos. Em Contactos, toca na estrela ao lado de um nome.</p></section>
+<section id="p1"><p>19 números nos contactos do rádio</p><input id="procura" type="search" placeholder="Procurar" aria-label="Procurar contacto" autocomplete="off"><ul id="lista"></ul></section>
+<section id="p2"><div class="cima"><output id="num"></output><button id="apagar">Apagar</button></div><div id="t" class="tres"></div><button id="ligar" class="verde">Ligar</button></section>
+<section id="p3"><p id="estado" role="status"></p><div class="tres"><button class="azul" id="ler">Ler do iPhone</button><button id="wifi">Receber por Wi-Fi</button><button id="diag">Diagnóstico</button></div><p>Toca em Ler do iPhone uma vez, com ele ligado ao rádio. Depois os contactos atualizam-se sozinhos.</p></section>
 </main>
-<dialog id="janela" aria-labelledby="titulo"><h2 id="titulo"></h2><p id="texto"></p><div><button id="nao"></button><button id="sim" class="azul"></button></div></dialog>
+<dialog id="janela" aria-labelledby="titulo"><h2 id="titulo"></h2><p id="texto"></p><div><button id="nao"></button><button id="sim" class="verde"></button></div></dialog>
 <script>
 {
 const $=i=>document.getElementById(i);
 const gente=['Ana Ferreira','António Lopes','Beatriz Sousa','Carlos Mendes','Casa','Clínica Dentária','Daniel Rocha','Filipa Nunes','Inês Carvalho','Joana Pires','João Conceição','Mãe','Mário Teixeira','Oficina','Pai','Rita Gonçalves','Rui Almeida','Sofia Martins','Tiago Moreira'].map((n,i)=>[n,'555 01'+String(i*37%100).padStart(2,'0')+' '+String(i*53%100).padStart(2,'0')]);
+const fav=['Mãe','Casa','Ana Ferreira','Oficina'].map(n=>gente.find(c=>c[0]===n));
 const simples=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const contagem=()=>$('estado').textContent=gente.length+' números nos contactos do rádio';
 function mostrar(){
   const q=simples($('procura').value.trim()),n=/\p{L}/u.test(q)?'':q.replace(/\D/g,'');
   const l=gente.filter(c=>!q||simples(c[0]).includes(q)||n&&c[1].replace(/\D/g,'').includes(n));
-  $('lista').innerHTML=l.map(c=>`<li><button data-i="${gente.indexOf(c)}"><span>${c[0]}</span><span>${c[1]}</span></button></li>`).join('');
+  $('lista').innerHTML=l.map(c=>`<li><button data-i="${gente.indexOf(c)}"><span>${c[0]}</span><span>${c[1]}</span></button><button data-e="${gente.indexOf(c)}" aria-pressed="${fav.includes(c)}" aria-label="Favorito: ${c[0]}">${fav.includes(c)?'★':'☆'}</button></li>`).join('');
+  $('f').innerHTML=fav.map(c=>`<button data-i="${gente.indexOf(c)}"><span>${c[0]}</span><span>${c[1]}</span></button>`).join('');$('semf').hidden=!!fav.length;
 }
+function aba(n){for(let i=0;i<4;i++)$('p'+i).hidden=i!==n;$('abas').innerHTML=['Favoritos','Contactos','Teclado','iPhone'].map((x,i)=>`<button data-n="${i}" aria-pressed="${i===n}">${x}</button>`).join('')}
 function janela(t,p,sim,nao,f){
   $('titulo').textContent=t;$('texto').textContent=p;
   $('sim').hidden=!sim;$('sim').textContent=sim||'';$('nao').textContent=nao;
@@ -58,14 +66,21 @@ function janela(t,p,sim,nao,f){
 }
 $('nao').onclick=()=>$('janela').close();
 $('procura').oninput=mostrar;
-$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=gente[b.dataset.i];
-  janela('Ligar a '+c[0]+'?',c[1],'Ligar','Cancelar',()=>janela('A ligar a '+c[0],'No carro, a chamada seguia agora para o telefone do rádio e saía pelo teu iPhone.','','Fechar'))};
+const chamar=q=>janela('A ligar a '+q,'No carro, a chamada seguia agora para o telefone do rádio e saía pelo teu iPhone.','','Fechar');
+$('lista').onclick=$('f').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.e){const c=gente[b.dataset.e],i=fav.indexOf(c);i<0?fav.push(c):fav.splice(i,1);mostrar();return}
+  const c=gente[b.dataset.i];janela('Ligar a '+c[0]+'?',c[1],'Ligar','Cancelar',()=>chamar(c[0]))};
+$('abas').onclick=e=>{const b=e.target.closest('button');if(b)aba(+b.dataset.n)};
+$('t').innerHTML=[...'123456789*0#'].map(x=>`<button>${x}</button>`).join('');
+$('t').onclick=e=>{const b=e.target.closest('button');if(b&&$('num').textContent.length<20)$('num').textContent+=b.textContent};
+$('apagar').onclick=()=>$('num').textContent=$('num').textContent.slice(0,-1);
+$('ligar').onclick=()=>$('num').textContent&&chamar($('num').textContent);
 $('ler').onclick=()=>{$('ler').disabled=$('wifi').disabled=true;$('estado').textContent='A ligar a iPhone…';
   setTimeout(()=>$('estado').textContent='A receber… 12 KB',900);
   setTimeout(()=>{$('ler').disabled=$('wifi').disabled=false;contagem()},2000)};
 $('wifi').onclick=()=>janela('Receber por Wi-Fi','Só é preciso se o Bluetooth não der. O rádio mostra aqui um endereço e um código, e tu envias os contactos pelo Safari do iPhone.','','Fechar');
 $('diag').onclick=()=>janela('Diagnóstico','No carro, aparece aqui o que o teu rádio permite: os contactos, o Bluetooth e as chamadas. É este ecrã que interessa fotografar.','','Fechar');
-contagem();mostrar();
+contagem();mostrar();aba(0);
 }
 </script>
 </body>

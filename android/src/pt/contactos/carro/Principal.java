@@ -23,12 +23,15 @@ import android.telecom.TelecomManager;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.GridView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -46,12 +49,18 @@ import java.util.Map;
 
 @SuppressLint({"MissingPermission", "SetTextI18n"}) // as permissões são pedidas ao abrir e as falhas tratadas
 public class Principal extends Activity {
-  private static final int FUNDO = 0xff111418, CAIXA = 0xff232930, AZUL = 0xff1565c0, CLARO = 0xffc3cad2;
+  private static final int FUNDO = 0xff111418, CAIXA = 0xff232930, AZUL = 0xff1565c0, CLARO = 0xffc3cad2, VERDE = 0xff2e7d32, AMARELO = 0xffffc107;
+  private static final int FAVORITOS = 0, CONTACTOS = 1, TECLADO = 2, IPHONE = 3;
   private final List<String[]> todos = new ArrayList<>(), visiveis = new ArrayList<>();
   private TextView estado;
   private EditText procura;
   private Button ler, receber;
-  private BaseAdapter adaptador;
+  private BaseAdapter adaptador, adaptadorFavoritos;
+  private Favoritos favoritos;
+  private final View[] paginas = new View[4];
+  private final Button[] separadores = new Button[4];
+  private TextView marcado;
+  private int pagina = -1;
   private Agenda agenda;
   private Recebedor recebedor;
   private boolean aLer;
@@ -59,19 +68,20 @@ public class Principal extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     agenda = new Agenda(getContentResolver());
+    favoritos = new Favoritos(getSharedPreferences("favoritos", MODE_PRIVATE));
     LinearLayout tudo = new LinearLayout(this);
     tudo.setOrientation(LinearLayout.VERTICAL);
     tudo.setBackgroundColor(FUNDO);
     tudo.setPadding(dp(20), dp(12), dp(20), 0);
     tudo.setFocusableInTouchMode(true); // para a pesquisa não abrir logo o teclado
-    LinearLayout botoes = new LinearLayout(this);
-    ler = botao(botoes, "Ler do iPhone", AZUL, v -> escolherTelemovel());
-    receber = botao(botoes, "Receber por Wi-Fi", CAIXA, v -> abrirRecebedor());
-    botao(botoes, "Diagnóstico", CAIXA, v -> diagnostico());
-    tudo.addView(botoes);
+    LinearLayout barra = new LinearLayout(this);
+    String[] nomes = {"Favoritos", "Contactos", "Teclado", "iPhone"};
+    for (int i = 0; i < 4; i++) { final int n = i; separadores[i] = botao(barra, nomes[i], CAIXA, v -> mostrar(n)); }
+    tudo.addView(barra);
     estado = texto("", 18, CLARO);
     estado.setPadding(dp(4), dp(8), dp(4), dp(8));
     tudo.addView(estado);
+    LinearLayout contactos = coluna();
     procura = new EditText(this);
     procura.setHint("Procurar");
     procura.setSingleLine(true);
@@ -85,7 +95,7 @@ public class Principal extends Activity {
       @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
       @Override public void afterTextChanged(Editable e) { filtrar(); }
     });
-    tudo.addView(procura);
+    contactos.addView(procura);
     ListView lista = new ListView(this);
     adaptador = new BaseAdapter() {
       @Override public int getCount() { return visiveis.size(); }
@@ -95,14 +105,25 @@ public class Principal extends Activity {
         LinearLayout l = (LinearLayout) v;
         if (l == null) {
           l = new LinearLayout(Principal.this);
-          l.setPadding(dp(8), dp(16), dp(8), dp(16));
+          l.setGravity(Gravity.CENTER_VERTICAL);
+          l.setPadding(dp(8), 0, 0, 0);
           TextView nome = texto("", 22, Color.WHITE), num = texto("", 20, CLARO);
           nome.setSingleLine(true);
           nome.setEllipsize(TextUtils.TruncateAt.END);
           num.setPadding(dp(16), 0, 0, 0);
           l.addView(nome, new LinearLayout.LayoutParams(0, -2, 1));
           l.addView(num);
+          TextView estrela = texto("", 32, CLARO);
+          estrela.setGravity(Gravity.CENTER);
+          l.addView(estrela, new LinearLayout.LayoutParams(dp(80), dp(68)));
         }
+        final String[] c = visiveis.get(i);
+        TextView estrela = (TextView) l.getChildAt(2);
+        boolean f = favoritos.tem(c);
+        estrela.setText(f ? "★" : "☆");
+        estrela.setTextColor(f ? AMARELO : CLARO);
+        estrela.setContentDescription((f ? "Tirar dos favoritos: " : "Pôr nos favoritos: ") + c[0]);
+        estrela.setOnClickListener(x -> { favoritos.trocar(c); notifyDataSetChanged(); adaptadorFavoritos.notifyDataSetChanged(); });
         ((TextView) l.getChildAt(0)).setText(visiveis.get(i)[0]);
         ((TextView) l.getChildAt(1)).setText(visiveis.get(i)[1]);
         return l;
@@ -110,10 +131,121 @@ public class Principal extends Activity {
     };
     lista.setAdapter(adaptador);
     lista.setOnItemClickListener((p, v, i, id) -> perguntar(visiveis.get(i)));
-    tudo.addView(lista, new LinearLayout.LayoutParams(-1, 0, 1));
+    contactos.addView(lista, new LinearLayout.LayoutParams(-1, 0, 1));
+    paginas[FAVORITOS] = paginaFavoritos();
+    paginas[CONTACTOS] = contactos;
+    paginas[TECLADO] = paginaTeclado();
+    paginas[IPHONE] = paginaIphone();
+    for (View p : paginas) tudo.addView(p, new LinearLayout.LayoutParams(-1, 0, 1));
     setContentView(tudo);
+    mostrar(favoritos.lista.isEmpty() ? CONTACTOS : FAVORITOS);
     pedirPermissoes();
     atualizar();
+  }
+
+  // ---- páginas ----
+  private void mostrar(int n) {
+    pagina = n;
+    for (int i = 0; i < 4; i++) {
+      paginas[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
+      separadores[i].setBackground(caixa(i == n ? AZUL : CAIXA));
+      separadores[i].setSelected(i == n);
+    }
+    estado.setVisibility(n == CONTACTOS || n == IPHONE ? View.VISIBLE : View.GONE);
+    ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(procura.getWindowToken(), 0);
+  }
+
+  private LinearLayout coluna() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+
+  private View paginaFavoritos() {
+    LinearLayout l = coluna();
+    l.setPadding(0, dp(12), 0, 0);
+    TextView vazio = texto("Ainda não tens favoritos. Em Contactos, toca na estrela ao lado de um nome.", 22, CLARO);
+    vazio.setGravity(Gravity.CENTER);
+    GridView g = new GridView(this);
+    g.setNumColumns(GridView.AUTO_FIT);
+    g.setColumnWidth(dp(260));
+    g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+    g.setHorizontalSpacing(dp(12));
+    g.setVerticalSpacing(dp(12));
+    adaptadorFavoritos = new BaseAdapter() {
+      @Override public int getCount() { return favoritos.lista.size(); }
+      @Override public Object getItem(int i) { return favoritos.lista.get(i); }
+      @Override public long getItemId(int i) { return i; }
+      @Override public View getView(int i, View v, ViewGroup p) {
+        LinearLayout c = (LinearLayout) v;
+        if (c == null) {
+          c = coluna();
+          c.setGravity(Gravity.CENTER);
+          c.setBackground(caixa(CAIXA));
+          c.setPadding(dp(12), 0, dp(12), 0);
+          c.setLayoutParams(new GridView.LayoutParams(-1, dp(120)));
+          TextView nome = texto("", 26, Color.WHITE), num = texto("", 18, CLARO);
+          nome.setSingleLine(true);
+          nome.setEllipsize(TextUtils.TruncateAt.END);
+          c.addView(nome);
+          c.addView(num);
+        }
+        ((TextView) c.getChildAt(0)).setText(favoritos.lista.get(i)[0]);
+        ((TextView) c.getChildAt(1)).setText(favoritos.lista.get(i)[1]);
+        return c;
+      }
+    };
+    g.setAdapter(adaptadorFavoritos);
+    g.setEmptyView(vazio);
+    g.setOnItemClickListener((p, v, i, id) -> perguntar(favoritos.lista.get(i)));
+    l.addView(g, new LinearLayout.LayoutParams(-1, 0, 1));
+    l.addView(vazio, new LinearLayout.LayoutParams(-1, 0, 1));
+    return l;
+  }
+
+  private View paginaTeclado() {
+    LinearLayout l = coluna();
+    l.setPadding(0, dp(8), 0, dp(12));
+    LinearLayout cima = new LinearLayout(this);
+    marcado = texto("", 34, Color.WHITE);
+    marcado.setSingleLine(true);
+    marcado.setEllipsize(TextUtils.TruncateAt.START);
+    marcado.setGravity(Gravity.CENTER);
+    cima.addView(marcado, new LinearLayout.LayoutParams(0, -1, 3));
+    Button apagar = botao(cima, "Apagar", CAIXA, v -> { String s = marcado.getText().toString(); if (!s.isEmpty()) marcado.setText(s.substring(0, s.length() - 1)); });
+    apagar.setOnLongClickListener(v -> { marcado.setText(""); return true; });
+    l.addView(cima, new LinearLayout.LayoutParams(-1, dp(64)));
+    for (String linha : new String[] {"123", "456", "789", "*0#"}) {
+      LinearLayout f = new LinearLayout(this);
+      for (final char t : linha.toCharArray()) {
+        Button b = botao(f, t == '0' ? "0 +" : String.valueOf(t), CAIXA, v -> tecla(t));
+        b.setTextSize(28);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        if (t == '0') b.setOnLongClickListener(v -> { tecla('+'); return true; });
+      }
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
+      p.topMargin = dp(8);
+      l.addView(f, p);
+    }
+    LinearLayout baixo = new LinearLayout(this);
+    botao(baixo, "Ligar", VERDE, v -> { if (marcado.length() > 0) ligar(marcado.getText().toString()); }).setTextSize(26);
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(72));
+    p.topMargin = dp(8);
+    l.addView(baixo, p);
+    return l;
+  }
+
+  private void tecla(char c) { if (marcado.length() < 40) marcado.append(String.valueOf(c)); }
+
+  private View paginaIphone() {
+    LinearLayout l = coluna();
+    LinearLayout f = new LinearLayout(this);
+    ler = botao(f, "Ler do iPhone", AZUL, v -> escolherTelemovel());
+    receber = botao(f, "Receber por Wi-Fi", CAIXA, v -> abrirRecebedor());
+    botao(f, "Diagnóstico", CAIXA, v -> diagnostico());
+    l.addView(f, new LinearLayout.LayoutParams(-1, dp(88)));
+    TextView t = texto("Toca em Ler do iPhone uma vez, com ele ligado ao rádio. Depois os contactos atualizam-se sozinhos.\n\nSe o Bluetooth não der, usa Receber por Wi-Fi.", 20, CLARO);
+    t.setPadding(dp(4), dp(20), dp(4), 0);
+    l.addView(t);
+    return l;
   }
 
   // ---- permissões ----
@@ -141,7 +273,7 @@ public class Principal extends Activity {
 
   // ---- lista ----
   private void atualizar() {
-    if (emFalta().length > 0) { estado.setText("Faltam autorizações. Toca em Ler do iPhone e aceita; se não aparecer nada, dá-as nas definições do rádio, em Aplicações."); return; }
+    if (emFalta().length > 0) { estado.setText("Faltam autorizações. Em iPhone, toca em Ler do iPhone e aceita; se não aparecer nada, dá-as nas definições do rádio, em Aplicações."); return; }
     new Thread(() -> {
       List<String[]> l;
       String erro = null;
@@ -151,6 +283,9 @@ public class Principal extends Activity {
       runOnUiThread(() -> {
         todos.clear();
         todos.addAll(novos);
+        favoritos.acompanhar(novos);
+        adaptadorFavoritos.notifyDataSetChanged();
+        if (novos.isEmpty() && favoritos.lista.isEmpty() && pagina == CONTACTOS) mostrar(IPHONE);
         if (mensagem != null) estado.setText(mensagem);
         else if (!aLer) estado.setText(novos.isEmpty() ? "Os contactos do rádio estão vazios. É por isso que as outras apps não mostram nenhum." : novos.size() + (novos.size() == 1 ? " número" : " números") + " nos contactos do rádio");
         filtrar();
@@ -168,8 +303,20 @@ public class Principal extends Activity {
   private static String simples(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT); }
 
   private void perguntar(final String[] c) {
-    aumentar(new AlertDialog.Builder(this).setTitle("Ligar a " + c[0] + "?").setMessage(c[1]).setNegativeButton("Cancelar", null)
-        .setPositiveButton("Ligar", (d, i) -> ligar(c[1])).show());
+    AlertDialog d = new AlertDialog.Builder(this).setTitle("Ligar a " + c[0] + "?").setMessage(c[1]).setNegativeButton("Cancelar", null)
+        .setPositiveButton("Ligar", (x, i) -> ligar(c[1])).show();
+    aumentar(d);
+    // a conduzir, os botões normais das janelas são pequenos demais
+    for (int q : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE}) {
+      Button b = d.getButton(q);
+      b.setTextSize(24);
+      b.setAllCaps(false);
+      b.setTextColor(Color.WHITE);
+      b.setMinHeight(dp(80));
+      b.setMinWidth(dp(180));
+      b.setBackground(caixa(q == AlertDialog.BUTTON_POSITIVE ? VERDE : 0xff3a424b));
+      ((ViewGroup.MarginLayoutParams) b.getLayoutParams()).setMarginStart(dp(12));
+    }
   }
 
   private boolean podeLigar() {
