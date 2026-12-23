@@ -3,7 +3,8 @@ on: {push: {branches: [teste-assinar-atalho]}}
 permissions: {contents: read}
 jobs:
   assinar:
-    runs-on: macos-latest
+    strategy: {fail-fast: false, matrix: {so: [macos-14, macos-15, macos-26]}}
+    runs-on: ${{ matrix.so }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -18,4 +19,4 @@ jobs:
           true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: atalhos, path: "*.shortcut"}
+        with: {name: "atalhos-${{ matrix.so }}", path: "*.shortcut"}
