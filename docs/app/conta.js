@@ -1,4 +1,4 @@
-import {juntar} from "./juntar.js?v=11";
+import {juntar} from "./juntar.js?v=12";
 /* Conta do Norteo por REST, sem o SDK. Cada conta tem um espaço só dela, households/RUMO…; aqui só se mexe em files/contactos.
    A chave não é secreta: quem protege os dados são as regras do Firestore. */
 const CHAVE="AIzaSyDWHdg-oDKxajewRlQa1IYJrvVOhrxJeqs", SUFIXO="@rumo-gps.invalid", RAIZ="projects/casa-martins-a983d/databases/(default)/documents";
@@ -75,6 +75,11 @@ export async function favoritos(mudar){
 /* O estudo do Bluetooth que o rádio enviou, em pedaços: files/estudo diz quantos são, files/estudo-0… trazem os dados. */
 export async function estudo(){
   try{const d=await doc(`households/${s.codigo}/files/estudo`),f=d.fields;return {envio:f.envio.stringValue,partes:+f.partes.integerValue,tamanho:+f.tamanho.integerValue,quando:new Date(d.updateTime)}}
+  catch(e){if(e.estado===404)return null;throw e}
+}
+/* O que o rádio conta sobre as chamadas; null se ainda não enviou. */
+export async function relatorio(){
+  try{const d=await doc(`households/${s.codigo}/files/relatorio`);return {texto:d.fields.texto.stringValue,quando:new Date(d.updateTime)}}
   catch(e){if(e.estado===404)return null;throw e}
 }
 export async function descarregar(e,ver){

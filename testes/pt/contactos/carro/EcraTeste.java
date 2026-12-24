@@ -182,7 +182,8 @@ public class EcraTeste {
       p.enforceInterface("android.car.server.ICarService"); String o = p.readString(); assertEquals("00null", "" + p.readInt() + p.readInt() + p.readString());
       if (c == 6) { assertEquals("request.bt.voice_switch 0 0 1 0", o + " " + p.readInt() + " " + p.readInt() + " " + f + " " + p.dataAvail()); trocas++; if (surda) surda = false; else if (som >= 0) som = 1 - som; return true; }
       assertEquals(5, c); assertEquals("request.dm.get_value", o); assertEquals(1, p.readInt()); android.os.Bundle b = android.os.Bundle.CREATOR.createFromParcel(p); assertEquals(0, p.readInt()); assertEquals(0, p.dataAvail());
-      if (b.getString("key").equals("state.bt.voice_state")) { assertEquals(2, b.getInt("type")); if (!muda && som >= 0) b.putInt("value", som); } else { assertEquals("state.bt.call_number", b.getString("key")); assertEquals(6, b.getInt("type")); b.putString("value", numero); }
+      if (!b.getString("key").equals("state.bt.voice_state") && !b.getString("key").equals("state.bt.call_number")) { }
+      else if (b.getString("key").equals("state.bt.voice_state")) { assertEquals(2, b.getInt("type")); if (!muda && som >= 0) b.putInt("value", som); } else { assertEquals("state.bt.call_number", b.getString("key")); assertEquals(6, b.getInt("type")); b.putString("value", numero); }
       q.writeNoException(); q.writeInt(1); q.writeInt(1); b.writeToParcel(q, 1); return true;
     }
   }
@@ -202,12 +203,12 @@ public class EcraTeste {
     try {
       assertNotNull(Shadows.shadowOf(s.get()).getLastForegroundNotification());
       // sem central: a chamada segue na mesma e avisa
-      ligarAoPrimeiro(l); estadoDoRadio(4); passar(4); assertTrue(ShadowToast.getTextOfLatestToast().contains("duas setas")); assertTrue(a.relatorio(), a.relatorio().contains("o rádio não deixa, som agora -1"));
+      ligarAoPrimeiro(l); estadoDoRadio(4); passar(4); assertTrue(ShadowToast.getTextOfLatestToast().contains("duas setas")); assertTrue(a.relatorio(), a.relatorio().contains("o rádio não deixa (") && a.relatorio().contains("som agora -1") && a.relatorio().contains("A acompanhar: sim") && a.relatorio().contains("Lista das recentes: não encontrada"));
       assertTrue(Shadows.shadowOf((android.app.Application) x).getNextStartedService() != null); estadoDoRadio(3);
       Central b = new Central(); ServicoDoRadio.nosTestes = b;
       // feita no Alô: troca mal o som abre no rádio, uma vez, e não volta a mexer quando atendem nem se o puserem à mão no rádio
       b.som = 1; ligarAoPrimeiro(l); estadoDoRadio(4); passar(1); assertEquals(0, b.trocas); b.som = 0; passar(1); assertEquals(1, b.trocas); assertEquals(1, b.som); estadoDoRadio(6); passar(5); b.som = 0; passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
-      assertTrue(a.relatorio(), a.relatorio().contains("Última chamada: feita no Alô, som 1; ") && a.relatorio().contains("troquei"));
+      assertTrue(a.relatorio(), a.relatorio().contains("feita no Alô, som 1; ") && a.relatorio().contains("troquei") && !a.relatorio().contains("912345678"));
       // ficou 0 da anterior: espera um pouco antes de trocar; e repete se não pegou
       b.trocas = 0; b.surda = true; ligarAoPrimeiro(l); estadoDoRadio(4); assertEquals(0, b.trocas); passar(1); esperar(); passar(1); assertEquals(1, b.trocas); assertEquals(0, b.som); passar(2); assertEquals(2, b.trocas); assertEquals(1, b.som); passar(20); assertEquals(2, b.trocas); estadoDoRadio(3);
       // o rádio não diz onde está o som: nas do Alô troca uma vez, nas recebidas não arrisca
@@ -426,6 +427,7 @@ public class EcraTeste {
     File z = new File(x.getCacheDir(), "z.zip"); byte[] dz = new byte[2500]; new Random(7).nextBytes(dz); Conta.PEDACO = 1000; List<String> passos = new ArrayList<>();
     java.nio.file.Files.write(z.toPath(), new byte[5500]); Conta.enviarEstudo(x, z, passos::add); assertEquals("[0%, 18%, 36%, 54%, 72%, 90%]", passos.toString());
     java.nio.file.Files.write(z.toPath(), dz); Conta.enviarEstudo(x, z, passos::add); java.nio.file.Files.write(java.nio.file.Paths.get(System.getProperty("fotos"), "estudo.bin"), dz);
+    Conta.enviarRelatorio(x, Relatorio.chamadas(x)); Conta.enviarRelatorio(x, Relatorio.chamadas(x)); assertNotNull("a sessão continua", Conta.quem(x));
     c.destroy(); abrir(); assertTrue(ecra(), ecra().contains("Atualizar agora (ze.teste)")); tocar("iPhone"); foto(a.getWindow().getDecorView(), "comconta");
     tocar("Terminar sessão"); assertNull(Conta.quem(x)); assertEquals("os contactos ficam", 6, Falsa.raw.size());
     try { Conta.atualizar(x); fail(); } catch (Conta.Erro e) { assertEquals("FORA", e.codigo); }

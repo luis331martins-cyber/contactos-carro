@@ -41,13 +41,16 @@ final class ServicoDoRadio {
   private static final String CENTRAL = "android.car.server.ICarService";
   static final String TROCAR_SOM = "request.bt.voice_switch";
   static IBinder nosTestes;
+  static volatile String porque = "";
 
   /** A central do fabricante, por onde passam os botões do ecrã de chamada. null se este rádio não a tiver ou não a deixar usar. */
   static IBinder central() {
     try {
       IBinder b = nosTestes != null ? nosTestes : (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "car");
-      return b != null && CENTRAL.equals(b.getInterfaceDescriptor()) ? b : null;
-    } catch (Exception e) { return null; }
+      if (b == null) { porque = "não a vejo"; return null; }
+      if (CENTRAL.equals(b.getInterfaceDescriptor())) return b;
+      porque = "é outra: " + b.getInterfaceDescriptor(); return null;
+    } catch (Exception e) { Throwable t = e.getCause() == null ? e : e.getCause(); porque = t.getClass().getSimpleName() + ": " + t.getMessage(); return null; }
   }
 
   /** O mesmo que tocar nas duas setas do ecrã de chamada: o rádio larga o som, e o iPhone passa-o para o Bluetooth do carro. Tocar outra vez desfaz. */
@@ -65,9 +68,11 @@ final class ServicoDoRadio {
 
   /** Onde está o som da chamada; -1 se o rádio não disser. Fora da chamada fica o último valor. */
   static final int NO_RADIO = 0, FORA_DO_RADIO = 1;
-  static int som() { Bundle b = valor("state.bt.voice_state", 2); return b == null ? -1 : b.getInt("value", -1); }
+  static int som() { return inteiro("state.bt.voice_state"); }
+  static int inteiro(String chave) { Bundle b = valor(chave, 2); return b == null ? -1 : b.getInt("value", -1); }
   /** O número que está a ligar, ou "". */
-  static String numero() { Bundle b = valor("state.bt.call_number", 6); String n = b == null ? null : b.getString("value"); return n == null ? "" : n; }
+  static String numero() { return texto("state.bt.call_number"); }
+  static String texto(String chave) { Bundle b = valor(chave, 6); String n = b == null ? null : b.getString("value"); return n == null ? "" : n; }
 
   /** Pergunta um valor à central, que o escreve no mesmo Bundle. tipo: 2 inteiro, 6 texto. */
   private static Bundle valor(String chave, int tipo) {

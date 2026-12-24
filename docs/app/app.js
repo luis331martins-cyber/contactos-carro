@@ -1,5 +1,5 @@
-import * as conta from "./conta.js?v=11";
-import {vcard} from "./vcard.js?v=11";
+import * as conta from "./conta.js?v=12";
+import {vcard} from "./vcard.js?v=12";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MUDOU:"Esse contacto mudou entretanto. Toca na seta de atualizar e tenta outra vez.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
@@ -127,18 +127,20 @@ document.querySelectorAll("[data-copia]").forEach(b=>b.onclick=async()=>{
   catch(e){avisar("O iPhone não deixou copiar. Tenta outra vez.")}});
 $("ver").onclick=()=>ocupar(async()=>{await abrir();ir("contactos")},"A ver…");
 $("procura").oninput=desenhar;
-$("sair").onclick=()=>{conta.sair();marca="";lista=[];favs=[];est=fich=null;$("estudo").hidden=$("eapagar").hidden=true;marcar("");mostrar();ecra("contactos");avisar("Sessão terminada. Os contactos continuam na conta.")};
+$("sair").onclick=()=>{conta.sair();marca="";lista=[];favs=[];est=fich=null;$("estudo").hidden=$("eapagar").hidden=$("relatorio").hidden=true;$("rtexto").textContent="";marcar("");mostrar();ecra("contactos");avisar("Sessão terminada. Os contactos continuam na conta.")};
 $("apagar").onclick=()=>{
   if(Date.now()-apagarJa>6000){apagarJa=Date.now();$("apagar").textContent="Toca outra vez para apagar";setTimeout(()=>$("apagar").textContent="Apagar os contactos da conta",6000);return}
   ocupar(async()=>{await conta.apagar();lista=[];favs=[];mostrar();avisar("Apagados da conta. No rádio e no iPhone não mudou nada.")},"A apagar…")};
 /* ---------- ficheiro do estudo do Bluetooth, vindo do rádio ---------- */
 let est=null,fich=null;
 async function verEstudo(){
+  if(conta.quem())try{const r=await conta.relatorio();$("relatorio").hidden=!r;if(r){$("rtexto").textContent=r.texto;$("rquando").textContent="Enviado pelo rádio em "+r.quando.toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})}}catch(x){}
   let e=null;if(conta.quem())try{e=await conta.estudo()}catch(x){return}
   if(e?.envio!==est?.envio)fich=null;
   est=e;$("estudo").hidden=$("eapagar").hidden=!e;$("ebaixar").textContent=fich?"Guardar":"Descarregar";
   if(e)$("einfo").textContent=`${e.quando.toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})} · ${(e.tamanho/1e6).toLocaleString("pt-PT",{maximumFractionDigits:1})} MB`;
 }
+$("rcopiar").onclick=async()=>{const b=$("rcopiar");try{await navigator.clipboard.writeText($("rtexto").textContent);b.textContent="Copiado";setTimeout(()=>b.textContent="Copiar",1500)}catch(e){avisar("O iPhone não deixou copiar. Tira uma captura do ecrã.")}};
 /* dois toques: o iPhone só abre a partilha logo a seguir a um toque, e a descarga demora */
 $("ebaixar").onclick=async()=>{
   if(!fich)return ocupar(async()=>{fich=await conta.descarregar(est,p=>avisar(`A descarregar… ${p}%`));$("ebaixar").textContent="Guardar";avisar("Já está no iPhone. Toca em Guardar e escolhe Guardar em Ficheiros.")},"A descarregar…");
@@ -147,7 +149,7 @@ $("ebaixar").onclick=async()=>{
 };
 $("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v11", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v12", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);

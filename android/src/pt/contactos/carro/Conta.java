@@ -150,6 +150,15 @@ final class Conta {
     } catch (IOException | JSONException e) { throw new Erro("RESPOSTA", 0); }
   }
 
+  static void enviarRelatorio(Context c, String t) throws Erro {
+    String renovar = notas(c).getString("renovar", null), codigo = notas(c).getString("codigo", null);
+    if (renovar == null || codigo == null) throw new Erro("FORA", 0);
+    try {
+      JSONObject j = pedir(token + "/v1/token?key=" + CHAVE, null, "application/x-www-form-urlencoded", "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(renovar, "UTF-8"));
+      gravar(j.getString("id_token"), "households/" + codigo + "/files/", "relatorio", new JSONObject().put("texto", texto(t)));
+    } catch (IOException | JSONException e) { throw new Erro("RESPOSTA", 0); }
+  }
+
   private static JSONObject texto(String s) throws JSONException { return new JSONObject().put("stringValue", s); }
 
   /** No carro a rede falha muito: tenta três vezes cada pedaço. */

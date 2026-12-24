@@ -949,6 +949,7 @@ public class Principal extends Activity {
   private void diagnostico() {
     new Thread(() -> {
       final String s = relatorio();
+      Relatorio.enviar(this, "\n\n" + s);
       runOnUiThread(() -> {
         if (isFinishing()) return;
         AlertDialog d = new AlertDialog.Builder(this).setTitle("Diagnóstico").setMessage(s).setPositiveButton("Fechar", null)
@@ -981,7 +982,7 @@ public class Principal extends Activity {
       List<PhoneAccountHandle> t = telefones();
       s.append(iphone() == null && ServicoDoRadio.ha(this) ? "Ligação direta pelo iPhone: sim, pelo serviço do rádio (estado " + ServicoDoRadio.estado(this) + ")\n" : iphone() == null ? "Ligação direta pelo iPhone: não disponível\n" : "Ligação direta pelo iPhone: sim\n");
       for (PhoneAccountHandle h : t) s.append("  linha: ").append(h.getComponentName().flattenToShortString()).append("\n");
-      if (ServicoDoRadio.ha(this)) s.append("Passar o som para o carro: ").append(Vigia.ligado(this) ? "ligado" : "desligado").append(ServicoDoRadio.central() != null ? ", o rádio deixa" : ", o rádio não deixa").append(", som agora ").append(ServicoDoRadio.som()).append("\nÚltima chamada: ").append(Leitura.notas(this).getString("som", "nenhuma ainda")).append("\n");
+      if (ServicoDoRadio.ha(this)) s.append(Relatorio.chamadas(this)).append("\n\nAPPS DE TELEFONE\n");
       Map<String, String> m = appsDeTelefone();
       if (m.isEmpty()) s.append("Nenhuma app aceita marcar números.\n");
       for (Map.Entry<String, String> e : m.entrySet()) s.append(nomeDaApp(e.getKey())).append(" (").append(e.getKey()).append("): ").append(e.getValue().isEmpty() ? "só abre" : "aceita números").append("\n");

@@ -104,6 +104,8 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   await p.click('#ebaixar');await espera('ficou a meio');await envio('estudo-1',{dados:{bytesValue:zip.subarray(600000).toString('base64')}});
   await p.click('#ebaixar');await espera('Guardar em Ficheiros');await p.evaluate(()=>navigator.canShare=()=>false);
   const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#ebaixar')]);assert.equal(dl.suggestedFilename(),'bluetooth-do-radio.zip');assert(fs.readFileSync(await dl.path()).equals(zip));
+  assert(!await p.isVisible('#relatorio'));await envio('relatorio',{texto:{stringValue:'Alô 1.24\n<b>linha</b> 2'}});await p.click('#atualizar');await espera('Atualizado às');await p.click('#relatorio summary');assert.equal(await p.textContent('#rtexto'),'Alô 1.24\n<b>linha</b> 2');if(process.argv[2])await p.screenshot({path:process.argv[2]+'/relatorio.png'});
+  await p.click('#rcopiar');await p.waitForFunction(()=>document.getElementById('rcopiar').textContent==='Copiado');assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),'Alô 1.24\n<b>linha</b> 2');
   await p.click('#eapagar');await espera('Apagado da conta');assert(!await p.isVisible('#estudo'));assert.equal((await fetch(base+'estudo-1',{headers:H})).status,404);
   await sep('contactos');
   // versão nova: o balão aparece, "Agora não" deixa o pontinho, e atualizar recarrega já com a nova
@@ -119,6 +121,8 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   await envia('@@Chegou Depois\n917 333 444');await c.setOffline(false);await p.evaluate(()=>dispatchEvent(new Event('online')));await tem('Chegou Depois',true);await p.reload();await p.waitForFunction(()=>document.getElementById('lista').textContent.includes('Chegou Depois'));
   // sem nada guardado e sem rede, avisa e o logo sai
   await c.setOffline(true);await p.evaluate(()=>localStorage.removeItem('contactos:lista'));await p.reload();await espera('Sem ligação');await p.waitForSelector('#abertura',{state:'detached'});await c.setOffline(false);await p.reload();await pronto();
+  // o teste do rádio usa a mesma conta a seguir
+  await p.evaluate(async()=>{const c=await import('./conta.js');await c.enviar((await c.ler()).lista.filter(y=>y[0]!=='Chegou Depois'))});
   await sep('definicoes');await p.click('#sair');assert.equal(await p.locator('#lista a').count(),0);assert.equal(await p.textContent('#titulo'),'Alô');assert(await p.isVisible('#login'));assert.equal(await p.evaluate(()=>localStorage.getItem('contactos:lista')),null);
   console.log('página: tudo certo');await b.close();s.close();
 })().catch(e=>{console.log('FALHOU',e.message);process.exit(1)});

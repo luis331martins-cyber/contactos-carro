@@ -25,6 +25,7 @@ public class Vigia extends Service {
   private static final int PASSO = 200;
   /** Quando o Alô pediu uma chamada. Nessas o som abre sempre no rádio, mesmo que ele não o diga. */
   private static volatile long pedida = -1;
+  static volatile boolean vivo;
   static void pediu() { pedida = SystemClock.elapsedRealtime(); }
 
   static void comecar(Context c) {
@@ -56,16 +57,20 @@ public class Vigia extends Service {
     if (Build.VERSION.SDK_INT >= 34) startForeground(1, n.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(1, n.build());
     r = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { mudou(i.getIntExtra("current_state", 0)); } };
     ServicoDoRadio.ouvir(this, r);
+    vivo = true;
+    h.postDelayed(enviar, 5000);
   }
+  private final Runnable enviar = () -> Relatorio.enviar(this, "");
   @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
-  @Override public void onDestroy() { h.removeCallbacks(ver); unregisterReceiver(r); super.onDestroy(); }
+  @Override public void onDestroy() { vivo = false; h.removeCallbacksAndMessages(null); unregisterReceiver(r); super.onDestroy(); }
 
   private void mudou(int e) {
     if (e == estado) return;
     long agora = SystemClock.elapsedRealtime();
     boolean havia = estado >= ServicoDoRadio.A_CHAMAR;
     estado = e;
-    if (e < ServicoDoRadio.A_CHAMAR) { if (havia) { nota("fim"); h.removeCallbacks(ver); } return; }
+    if (e < ServicoDoRadio.A_CHAMAR) { if (havia) { nota("fim"); h.removeCallbacks(ver); Relatorio.nota(this, diario.toString()); h.removeCallbacks(enviar); h.postDelayed(enviar, 3000); }
+      else Relatorio.nota(this, "estado " + e); return; }
     if (!havia) {
       inicio = agora; pode = -1; proxima = 0; vezes = avisos = 0; abriu = feito = false; quem = null; recebida = e == ServicoDoRadio.A_RECEBER;
       nossa = !recebida && pedida >= 0 && agora - pedida < 15000; pedida = -1;
