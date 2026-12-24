@@ -13,7 +13,7 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   const u=`http://127.0.0.1:${s.address().port}/app/`,espera=t=>p.waitForFunction(t=>document.getElementById('aviso').textContent.includes(t),t);
   const ver=(o='#lista')=>p.locator(o+' a').evaluateAll(l=>l.map(x=>x.querySelector('.n').textContent+'|'+x.querySelector('.t').textContent));
   const pronto=()=>p.waitForFunction(()=>document.getElementById('sessao').textContent&&!document.getElementById('aviso').textContent&&!document.querySelector('button:disabled'));
-  await p.goto(u);if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i1.png'});
+  await p.goto(u);if(process.argv[2])await p.screenshot({path:process.argv[2]+'/abertura.png'});await p.waitForSelector('#abertura',{state:'detached'});if(process.argv[2])await p.screenshot({path:process.argv[2]+'/i1.png'});
   await p.fill('#nome','Zé Teste');await p.fill('#senha','segredo1');await p.click('#ok');await espera('não existe');
   await p.click('#nova');await pronto();assert.equal(await p.textContent('#sessao'),'ze.teste');assert.equal(await p.textContent('#estado'),'Ainda não enviaste contactos.');assert(await p.isVisible('#contactos'));await p.click('#primeiro');assert(await p.isVisible('#escolher'));
   assert.equal(await p.evaluate(async()=>{const c=await import('./conta.js');return (await c.ler()).lista.length}),0,'documento criado vazio');
@@ -114,7 +114,11 @@ const v=`BEGIN:VCARD\r\nVERSION:3.0\r\nN:Conceição;Ana;;Dra.;\r\nFN:Dra. Ana\r
   await Promise.all([p.waitForEvent('load'),p.click('#datualizar')]);await p.waitForFunction(v=>document.getElementById('versao').textContent==='Versão '+v,publicada);await pronto();
   assert.deepEqual(await p.evaluate(()=>caches.keys()),['alo-v'+publicada]);
   // sem rede, a app abre na mesma
-  await c.setOffline(true);await p.reload();await espera('Sem ligação');assert(await p.isVisible('#barra'));await c.setOffline(false);await p.reload();await pronto();
-  await sep('definicoes');await p.click('#sair');assert.equal(await p.locator('#lista a').count(),0);assert.equal(await p.textContent('#titulo'),'Alô');assert(await p.isVisible('#login'));
+  const tinha=await ver();assert(tinha.length);await c.setOffline(true);await p.reload();await p.waitForFunction(()=>document.querySelectorAll('#lista a').length);assert(await p.isVisible('#barra'));assert.deepEqual(await ver(),tinha,'lista guardada');
+  // a rede volta: vai buscar o que mudou, sem tocar em nada
+  await envia('@@Chegou Depois\n917 333 444');await c.setOffline(false);await p.evaluate(()=>dispatchEvent(new Event('online')));await tem('Chegou Depois',true);await p.reload();await p.waitForFunction(()=>document.getElementById('lista').textContent.includes('Chegou Depois'));
+  // sem nada guardado e sem rede, avisa e o logo sai
+  await c.setOffline(true);await p.evaluate(()=>localStorage.removeItem('contactos:lista'));await p.reload();await espera('Sem ligação');await p.waitForSelector('#abertura',{state:'detached'});await c.setOffline(false);await p.reload();await pronto();
+  await sep('definicoes');await p.click('#sair');assert.equal(await p.locator('#lista a').count(),0);assert.equal(await p.textContent('#titulo'),'Alô');assert(await p.isVisible('#login'));assert.equal(await p.evaluate(()=>localStorage.getItem('contactos:lista')),null);
   console.log('página: tudo certo');await b.close();s.close();
 })().catch(e=>{console.log('FALHOU',e.message);process.exit(1)});

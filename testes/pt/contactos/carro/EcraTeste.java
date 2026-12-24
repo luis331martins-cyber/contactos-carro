@@ -187,6 +187,13 @@ public class EcraTeste {
     }
   }
 
+  @Test public void aberturaComLogo() throws Exception {
+    abrir(); assertEquals(R.style.Alo, a.getPackageManager().getActivityInfo(a.getComponentName(), 0).getThemeResource());
+    android.content.res.TypedArray t = a.getTheme().obtainStyledAttributes(new int[] {android.R.attr.windowBackground}); assertEquals(R.drawable.abertura, t.getResourceId(0, 0));
+    View v = new View(a); v.setBackground(a.getDrawable(R.drawable.abertura)); v.layout(0, 0, 1024, 600); foto(v, "abertura");
+    assertEquals(0xff000000, ((android.graphics.drawable.ColorDrawable) a.getWindow().getDecorView().getBackground()).getColor());
+  }
+
   @Test public void somPassaParaOCarro() throws Exception {
     Context x = RuntimeEnvironment.getApplication(); Leitura.gravar(x, "BEGIN:VCARD\nFN:Ana\nTEL:912345678\nEND:VCARD\n".getBytes());
     abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar(ServicoDoRadio.PACOTE, "Serviço", null); estadoDoRadio(3);
@@ -339,6 +346,8 @@ public class EcraTeste {
     Leitura.gravar(x, "BEGIN:VCARD\nFN:Rui\nTEL:913\nEND:VCARD\n".getBytes());
     assertEquals("Rui", new Agenda(x.getContentResolver()).lista().get(0)[0]); assertEquals(1, Falsa.raw.size());
 
+    // seguidas, no mesmo milésimo, nunca ficam misturadas
+    for (int k = 0; k < 300; k++) { new Agenda(x.getContentResolver()).substituir(gente(1, "P" + k)); assertEquals(1, Falsa.raw.size()); }
     BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter(); Shadows.shadowOf(b).setEnabled(true);
     String m = "00:11:22:33:44:55";
     android.app.job.JobScheduler js = (android.app.job.JobScheduler) x.getSystemService(Context.JOB_SCHEDULER_SERVICE);

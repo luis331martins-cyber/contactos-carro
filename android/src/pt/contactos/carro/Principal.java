@@ -91,6 +91,7 @@ public class Principal extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(FUNDO)); // o logo é só para a abertura
     agenda = new Agenda(getContentResolver());
     favoritos = new Favoritos(getSharedPreferences("favoritos", MODE_PRIVATE));
     final Context app = getApplicationContext();

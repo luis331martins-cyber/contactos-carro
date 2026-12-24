@@ -1,14 +1,19 @@
-import * as conta from "./conta.js?v=10";
-import {vcard} from "./vcard.js?v=10";
+import * as conta from "./conta.js?v=11";
+import {vcard} from "./vcard.js?v=11";
 const $=i=>document.getElementById(i), avisar=t=>$("aviso").textContent=t;
 const ERROS={INVALID_LOGIN_CREDENTIALS:"O nome ou a palavra-passe não estão certos.",EMAIL_NOT_FOUND:"Essa conta não existe.",INVALID_PASSWORD:"A palavra-passe não está certa.",EMAIL_EXISTS:"Essa conta já existe. Toca em Entrar.",WEAK_PASSWORD:"A palavra-passe tem de ter pelo menos 6 caracteres.",INVALID_EMAIL:"Esse e-mail não está bem escrito.",TOO_MANY_ATTEMPTS_TRY_LATER:"Demasiadas tentativas. Espera um pouco.",CASA:"Essa conta é da app Casa Martins. Usa a do Norteo.",GRANDE:"São contactos a mais para enviar de uma vez.",REDE:"Sem ligação à internet.",MUDOU:"Esse contacto mudou entretanto. Toca na seta de atualizar e tenta outra vez.",MEIO:"O envio do rádio ficou a meio. No rádio, envia outra vez."};
 const FORA=["TOKEN_EXPIRED","INVALID_REFRESH_TOKEN","USER_DISABLED","USER_NOT_FOUND"];
 let lista=[], favs=[], apagarJa=0;
-function falhou(e){if(FORA.includes(e.message)){conta.sair();ecra("contactos");avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
+function falhou(e){if(FORA.includes(e.message)){conta.sair();guardar();ecra("contactos");avisar("A sessão acabou. Entra outra vez.")}else avisar(ERROS[e.message]||"Não deu ("+e.message+"). Tenta outra vez.")}
 let ocupado=0;
 async function ocupar(f,texto){ocupado++;document.querySelectorAll("button").forEach(b=>b.disabled=true);avisar(texto);await fila;try{await f()}catch(e){falhou(e)}document.querySelectorAll("button").forEach(b=>b.disabled=false);ocupado--}
+/* A última lista fica no iPhone, para aparecer logo ao abrir. É só da conta que está aberta, e apaga-se ao terminar a sessão. */
+let quandoFoi=null;
+function guardar(){try{conta.quem()?localStorage.setItem("contactos:lista",JSON.stringify({conta:conta.quem(),lista,favs,quando:quandoFoi})):localStorage.removeItem("contactos:lista")}catch(e){}}
+function guardada(){try{const g=JSON.parse(localStorage.getItem("contactos:lista"));return g&&g.conta===conta.quem()&&g.lista.length?g:null}catch(e){return null}}
 const simples=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
 function mostrar(quando){
+  quandoFoi=quando||null;guardar();
   const n=lista.length;
   $("estado").textContent=n?n+(n===1?" contacto":" contactos"):"Ainda não enviaste contactos.";
   $("primeiro").hidden=!!n;$("quando").textContent=n&&quando?"Contactos atualizados em "+quando.toLocaleString("pt-PT",{dateStyle:"long",timeStyle:"short"}):"";
@@ -58,7 +63,7 @@ let fila=Promise.resolve();
 function trocar(c,b){
   const por=!favs.some(x=>igual(x,c)),mudar=l=>por?[...l.filter(x=>!igual(x,c)),c]:l.filter(x=>!igual(x,c));
   favs=mudar(favs);pintar(b,c);desenharFavs();avisar("");
-  fila=fila.then(()=>conta.favoritos(mudar)).catch(e=>{favs=por?favs.filter(x=>!igual(x,c)):[...favs,c];pintar(b,c);desenharFavs();falhou(e)});
+  fila=fila.then(()=>conta.favoritos(mudar)).then(guardar).catch(e=>{favs=por?favs.filter(x=>!igual(x,c)):[...favs,c];guardar();pintar(b,c);desenharFavs();falhou(e)});
 }
 const PAGINAS={favoritos:"Favoritos",contactos:"Contactos",teclado:"Teclado",definicoes:"Definições"};
 let pagina="contactos",marcado="";
@@ -104,7 +109,7 @@ function vigiar(){
     const antes=JSON.stringify([lista,favs]);lista=r.lista;favs=r.favoritos;
     if(r.mudou&&lista.length&&JSON.stringify(acertaFavs(favs))!==JSON.stringify(favs)){await conta.favoritos(acertaFavs);if(!livre())return;favs=acertaFavs(favs)}
     marca=r.marca;if(JSON.stringify([lista,favs])!==antes)mostrar(r.quando);
-  }).catch(()=>{}).then(()=>{aVer=false});
+  }).catch(e=>{if(FORA.includes(e.message))falhou(e)}).then(()=>{aVer=false});
 }
 const voltou=()=>{if(!document.hidden){aberto=Date.now();visto=0;vigiar()}};
 document.addEventListener("visibilitychange",voltou);addEventListener("pageshow",voltou);addEventListener("online",voltou);setInterval(vigiar,3000);
@@ -142,7 +147,7 @@ $("ebaixar").onclick=async()=>{
 };
 $("eapagar").onclick=()=>ocupar(async()=>{await conta.apagarEstudo(est);await verEstudo();avisar("Apagado da conta. No rádio continua guardado.")},"A apagar…");
 /* ---------- versão nova, como no Norteo e na OnAir ---------- */
-const VERSAO="alo-v10", nr=v=>v.replace("alo-v","");
+const VERSAO="alo-v11", nr=v=>v.replace("alo-v","");
 $("versao").textContent="Versão "+nr(VERSAO);
 async function publicada(){
   const r=await fetch("sw.js?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);
@@ -179,4 +184,8 @@ async function haNova(){
 }
 setTimeout(haNova,2000);document.addEventListener("visibilitychange",haNova);addEventListener("pageshow",haNova);addEventListener("online",haNova);setInterval(haNova,6e4);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-abrir(true).catch(falhou);
+/* Com lista guardada, mostra-a já e o vigiar() vai buscar as novidades; senão, espera pela conta. O logo fica um instante, para não piscar. */
+const desde=Date.now(),tirarLogo=()=>setTimeout(()=>{$("abertura").classList.add("fora");setTimeout(()=>$("abertura").remove(),300)},Math.max(0,400-(Date.now()-desde)));
+const g=guardada();
+if(g){lista=g.lista;favs=g.favs;marca="?";$("sessao").textContent=conta.quem();ecra(favs.length?"favoritos":"contactos");mostrar(g.quando&&new Date(g.quando));tirarLogo();vigiar()}
+else abrir(true).catch(falhou).then(tirarLogo);

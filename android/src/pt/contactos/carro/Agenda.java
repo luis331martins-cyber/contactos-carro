@@ -45,7 +45,7 @@ final class Agenda {
 
   /** Grava os novos e só depois apaga os da importação anterior: se falhar a meio, os antigos ficam. */
   void substituir(List<Contacto> novos) throws Exception {
-    String lote = MARCA + System.currentTimeMillis() + "-";
+    String lote = MARCA + java.util.UUID.randomUUID() + "-"; // a hora não chega: duas gravações seguidas podiam ficar com a mesma
     try {
       ArrayList<ContentProviderOperation> ops = new ArrayList<>();
       for (int i = 0; i < novos.size(); i++) {
