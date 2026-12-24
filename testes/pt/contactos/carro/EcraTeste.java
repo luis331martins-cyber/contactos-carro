@@ -176,16 +176,48 @@ public class EcraTeste {
 
   /** Central de imitação: guarda onde está o som e troca-o quando lhe pedem, como as duas setas. */
   static class Central extends android.os.Binder {
-    int som = -1, trocas; String numero = ""; boolean muda, surda; // muda: não diz onde está o som; surda: a primeira troca não pega
+    int som = -1, trocas, largas; String numero = "", endereco = ""; boolean muda, surda; // muda: não diz onde está o som; surda: a primeira troca não pega
     Central() { attachInterface(null, "android.car.server.ICarService"); }
     @Override protected boolean onTransact(int c, android.os.Parcel p, android.os.Parcel q, int f) {
       p.enforceInterface("android.car.server.ICarService"); String o = p.readString(); assertEquals("00null", "" + p.readInt() + p.readInt() + p.readString());
+      if (c == 6 && o.equals("request.bt.voice_to_phone")) { largas++; if (som >= 0) som = 1; return true; }
       if (c == 6) { assertEquals("request.bt.voice_switch 0 0 1 0", o + " " + p.readInt() + " " + p.readInt() + " " + f + " " + p.dataAvail()); trocas++; if (surda) surda = false; else if (som >= 0) som = 1 - som; return true; }
       assertEquals(5, c); assertEquals("request.dm.get_value", o); assertEquals(1, p.readInt()); android.os.Bundle b = android.os.Bundle.CREATOR.createFromParcel(p); assertEquals(0, p.readInt()); assertEquals(0, p.dataAvail());
-      if (!b.getString("key").equals("state.bt.voice_state") && !b.getString("key").equals("state.bt.call_number")) { }
+      if (b.getString("key").equals("state.bt.remote_addr")) { assertEquals(6, b.getInt("type")); b.putString("value", endereco); }
+      else if (!b.getString("key").equals("state.bt.voice_state") && !b.getString("key").equals("state.bt.call_number")) { }
       else if (b.getString("key").equals("state.bt.voice_state")) { assertEquals(2, b.getInt("type")); if (!muda && som >= 0) b.putInt("value", som); } else { assertEquals("state.bt.call_number", b.getString("key")); assertEquals(6, b.getInt("type")); b.putString("value", numero); }
       q.writeNoException(); q.writeInt(1); q.writeInt(1); b.writeToParcel(q, 1); return true;
     }
+  }
+
+  /** As recentes, como o rádio as guarda: sem hora, com o nome que ele tiver. */
+  public static class Chamadas extends android.content.ContentProvider {
+    @Override public boolean onCreate() { return true; }
+    @Override public android.database.Cursor query(android.net.Uri u, String[] p, String s, String[] a, String o) {
+      assertEquals("content://carbt/calllog/A1B2C3D4E5F6", u.toString()); android.database.MatrixCursor m = new android.database.MatrixCursor(p);
+      Object[][] l = {{1, "", "+351912345678", 3}, {2, "", "912345678", 3}, {3, null, null, 3}, {4, "Oficina", "219000111", 3}, {5, "", "933000222", 3}, {6, "", "912345678", 1}};
+      for (Object[] x : l) if (s == null || s.equals("_type=" + x[3])) { Object[] y = new Object[p.length]; for (int i = 0; i < p.length; i++) y[i] = p[i].equals("_id") ? x[0] : p[i].equals("_name") ? x[1] : p[i].equals("_phone") ? x[2] : p[i].equals("_type") ? x[3] : (Object) 0; m.addRow(y); }
+      return m;
+    }
+    @Override public String getType(android.net.Uri u) { return null; }
+    @Override public android.net.Uri insert(android.net.Uri u, android.content.ContentValues v) { throw new AssertionError(); }
+    @Override public int delete(android.net.Uri u, String s, String[] a) { throw new AssertionError(); }
+    @Override public int update(android.net.Uri u, android.content.ContentValues v, String s, String[] a) { throw new AssertionError(); }
+  }
+
+  @Test public void chamadasRecentes() throws Exception {
+    Context x = RuntimeEnvironment.getApplication(); Leitura.gravar(x, "BEGIN:VCARD\nFN:Ana\nTEL:912345678\nEND:VCARD\n".getBytes());
+    abrir(); instalar("android.car.app.bt", "Bluetooth", null); instalar(ServicoDoRadio.PACOTE, "Serviço", null); estadoDoRadio(3);
+    tocar("Recentes"); esperar(); assertTrue(ecra(), ecra().contains("Liga o iPhone ao Bluetooth"));
+    Central b = new Central(); b.endereco = "a1b2c3d4e5f6"; ServicoDoRadio.nosTestes = b; org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("carbt", new Chamadas());
+    try {
+      List<String> v = new ArrayList<>(); for (String[] c : Recentes.ler(x, Recentes.PERDIDAS)) v.add(String.join("|", c));
+      assertEquals("[Ana|+351912345678|2, Número privado||1, Oficina|219000111|1, 933 000 222|933000222|1]", v.toString()); assertTrue(Recentes.ler(x, Recentes.RECEBIDAS).isEmpty());
+      tocar("Recentes"); esperar(); foto(a.getWindow().getDecorView(), "recentes"); assertTrue(ecra(), ecra().contains("Ana (2)"));
+      tocar("Recebidas"); esperar(); assertTrue(ecra(), ecra().contains("Não há chamadas aqui"));
+      tocar("Feitas"); esperar(); ListView l = null; for (View w : vistas(a.getWindow().getDecorView())) if (w instanceof ListView && w.isShown()) l = (ListView) w;
+      assertEquals(1, l.getCount()); int antes = pedidos().size(); ligarAoPrimeiro(l); assertEquals(antes + 1, pedidos().size()); assertEquals("tel:912345678", pedidos().get(antes).getDataString());
+    } finally { ServicoDoRadio.nosTestes = null; }
   }
 
   @Test public void aberturaComLogo() throws Exception {
@@ -213,7 +245,7 @@ public class EcraTeste {
       b.trocas = 0; b.surda = true; ligarAoPrimeiro(l); estadoDoRadio(4); assertEquals(0, b.trocas); passar(1); esperar(); passar(1); assertEquals(1, b.trocas); assertEquals(0, b.som); passar(2); assertEquals(2, b.trocas); assertEquals(1, b.som); passar(20); assertEquals(2, b.trocas); estadoDoRadio(3);
       // o rádio não diz onde está o som: nas do Alô troca uma vez, nas recebidas não arrisca
       b.muda = true; b.trocas = 0; ligarAoPrimeiro(l); estadoDoRadio(4); passar(1); assertEquals(0, b.trocas); passar(3); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);
-      estadoDoRadio(5); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3); b.muda = false;
+      assertEquals("nas do Alô não se pede as duas coisas", 0, b.largas); estadoDoRadio(5); passar(5); assertEquals(0, b.largas); estadoDoRadio(6); passar(20); assertEquals(1, b.trocas); assertEquals(2, b.largas); estadoDoRadio(3); b.muda = false;
       // recebida: diz quem é, não mexe enquanto toca, e troca se atenderem no rádio
       b.trocas = 0; b.som = 1; b.numero = "+351912345678"; ShadowToast.reset(); estadoDoRadio(5); passar(1); esperar(); passar(1); assertEquals("📞 Ana", ShadowToast.getTextOfLatestToast()); b.som = 0; passar(3); assertEquals(0, b.trocas);
       estadoDoRadio(6); passar(1); assertEquals(1, b.trocas); assertEquals(1, b.som); passar(20); assertEquals(1, b.trocas); estadoDoRadio(3);

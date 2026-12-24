@@ -71,8 +71,8 @@ import java.util.Map;
 @SuppressLint({"MissingPermission", "SetTextI18n"}) // as permissões são pedidas ao abrir e as falhas tratadas
 public class Principal extends Activity {
   private static final int FUNDO = 0xff000000, CAIXA = 0xff1c1c1e, TECLA = 0xff333336, AZUL = 0xff0a84ff, CLARO = 0xffa1a1a8, VERDE = 0xff30d158, AMARELO = 0xffffd60a, LINHA = 0xff38383a;
-  private static final int FAVORITOS = 0, CONTACTOS = 1, TECLADO = 2, IPHONE = 3;
-  private static final String[] NOMES = {"Favoritos", "Contactos", "Teclado", "iPhone"};
+  private static final int FAVORITOS = 0, RECENTES = 1, CONTACTOS = 2, TECLADO = 3, IPHONE = 4;
+  private static final String[] NOMES = {"Favoritos", "Recentes", "Contactos", "Teclado", "iPhone"};
   private final List<String[]> todos = new ArrayList<>(), visiveis = new ArrayList<>();
   private LinearLayout cabeca;
   private TextView titulo, estado;
@@ -80,8 +80,8 @@ public class Principal extends Activity {
   private Button ler, receber, entrar, sair;
   private BaseAdapter adaptador, adaptadorFavoritos;
   private Favoritos favoritos;
-  private final View[] paginas = new View[4];
-  private final Button[] separadores = new Button[4];
+  private final View[] paginas = new View[5];
+  private final Button[] separadores = new Button[5];
   private TextView marcado;
   private int pagina = -1;
   private boolean baixo; // ecrãs largos e baixos, como os dos Mercedes: separadores ao lado e teclado em duas partes
@@ -176,13 +176,14 @@ public class Principal extends Activity {
     lista.setOnItemClickListener((p, v, i, id) -> perguntar(visiveis.get(i)));
     contactos.addView(lista, new LinearLayout.LayoutParams(-1, 0, 1));
     paginas[FAVORITOS] = paginaFavoritos();
+    paginas[RECENTES] = paginaRecentes();
     paginas[CONTACTOS] = contactos;
     paginas[TECLADO] = paginaTeclado();
     paginas[IPHONE] = paginaIphone();
     for (View p : paginas) tudo.addView(p, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout barra = baixo ? coluna() : new LinearLayout(this);
-    int[] icones = {R.drawable.estrela, R.drawable.pessoa, R.drawable.teclas, R.drawable.telemovel};
-    for (int i = 0; i < 4; i++) {
+    int[] icones = {R.drawable.estrela, R.drawable.relogio, R.drawable.pessoa, R.drawable.teclas, R.drawable.telemovel};
+    for (int i = 0; i < 5; i++) {
       final int n = i;
       Button x = separadores[i] = botao(barra, NOMES[i], FUNDO, v -> mostrar(n));
       x.setTextSize(14);
@@ -222,13 +223,14 @@ public class Principal extends Activity {
   // ---- páginas ----
   private void mostrar(int n) {
     pagina = n;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       paginas[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
       separadores[i].setTextColor(i == n ? AZUL : CLARO);
       separadores[i].getCompoundDrawables()[1].setTint(i == n ? AZUL : CLARO);
       separadores[i].setSelected(i == n);
     }
     titulo.setText(NOMES[n]);
+    if (n == RECENTES) lerRecentes(tipoRecente);
     cabeca.setVisibility(n == TECLADO || baixo && n != IPHONE ? View.GONE : View.VISIBLE); // no teclado o espaço é para as teclas
     estado.setVisibility(n == CONTACTOS || n == IPHONE ? View.VISIBLE : View.GONE);
     ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(procura.getWindowToken(), 0);
@@ -278,6 +280,83 @@ public class Principal extends Activity {
     l.addView(g, new LinearLayout.LayoutParams(-1, 0, 1));
     l.addView(vazio, new LinearLayout.LayoutParams(-1, 0, 1));
     return l;
+  }
+
+  // ---- recentes ----
+  private static final int VERMELHO = 0xffff453a;
+  private final List<String[]> recentes = new ArrayList<>();
+  private final Button[] tipos = new Button[3];
+  private BaseAdapter adaptadorRecentes;
+  private TextView semRecentes;
+  private int tipoRecente = Recentes.PERDIDAS;
+
+  private View paginaRecentes() {
+    LinearLayout l = coluna(), escolha = new LinearLayout(this);
+    String[] n = {"Perdidas", "Recebidas", "Feitas"};
+    for (int i = 0; i < 3; i++) {
+      final int tipo = Recentes.PERDIDAS - i;
+      tipos[i] = botao(escolha, n[i], CAIXA, v -> lerRecentes(tipo));
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(60), 1);
+      if (i > 0) p.setMarginStart(dp(10));
+      tipos[i].setLayoutParams(p);
+    }
+    l.addView(escolha);
+    ListView lista = new ListView(this);
+    adaptadorRecentes = new BaseAdapter() {
+      @Override public int getCount() { return recentes.size(); }
+      @Override public Object getItem(int i) { return recentes.get(i); }
+      @Override public long getItemId(int i) { return i; }
+      @Override public View getView(int i, View v, ViewGroup g) {
+        LinearLayout f = (LinearLayout) v;
+        if (f == null) {
+          f = new LinearLayout(Principal.this);
+          f.setGravity(Gravity.CENTER_VERTICAL);
+          f.setMinimumHeight(dp(72));
+          TextView nome = texto("", 22, Color.WHITE), num = texto("", 18, CLARO);
+          nome.setSingleLine(true);
+          nome.setEllipsize(TextUtils.TruncateAt.END);
+          nome.setPadding(dp(14), 0, dp(14), 0);
+          num.setPadding(0, 0, dp(14), 0);
+          f.addView(iniciais(18), new LinearLayout.LayoutParams(dp(46), dp(46)));
+          f.addView(nome, new LinearLayout.LayoutParams(0, -2, 1));
+          f.addView(num);
+        }
+        String[] c = recentes.get(i);
+        String numero = mostrar(c[1]);
+        ((TextView) f.getChildAt(0)).setText(iniciais(c[0]));
+        ((TextView) f.getChildAt(1)).setText(c[2].equals("1") ? c[0] : c[0] + " (" + c[2] + ")");
+        ((TextView) f.getChildAt(1)).setTextColor(tipoRecente == Recentes.PERDIDAS ? VERMELHO : Color.WHITE);
+        ((TextView) f.getChildAt(2)).setText(numero.equals(c[0]) ? "" : numero);
+        return f;
+      }
+    };
+    lista.setAdapter(adaptadorRecentes);
+    lista.setDivider(new ColorDrawable(LINHA));
+    lista.setDividerHeight(1);
+    lista.setOnItemClickListener((p, v, i, id) -> { if (!recentes.get(i)[1].isEmpty()) perguntar(recentes.get(i)); });
+    semRecentes = texto("", 22, CLARO);
+    semRecentes.setGravity(Gravity.CENTER);
+    lista.setEmptyView(semRecentes);
+    l.addView(lista, new LinearLayout.LayoutParams(-1, 0, 1));
+    l.addView(semRecentes, new LinearLayout.LayoutParams(-1, 0, 1));
+    return l;
+  }
+
+  private void lerRecentes(final int tipo) {
+    if (tipo != tipoRecente) { recentes.clear(); adaptadorRecentes.notifyDataSetChanged(); }
+    tipoRecente = tipo;
+    for (int i = 0; i < 3; i++) { boolean este = tipo == Recentes.PERDIDAS - i; tipos[i].setBackground(caixa(este ? AZUL : CAIXA)); tipos[i].setSelected(este); }
+    semRecentes.setText("A ler as chamadas…");
+    new Thread(() -> {
+      final List<String[]> l = Recentes.ler(this, tipo);
+      runOnUiThread(() -> {
+        if (isFinishing() || tipo != tipoRecente) return;
+        recentes.clear();
+        if (l != null) recentes.addAll(l);
+        semRecentes.setText(l == null ? "Liga o iPhone ao Bluetooth do rádio para veres aqui as chamadas recentes." : "Não há chamadas aqui.");
+        adaptadorRecentes.notifyDataSetChanged();
+      });
+    }).start();
   }
 
   private View paginaTeclado() {
@@ -1022,7 +1101,7 @@ public class Principal extends Activity {
     return b;
   }
 
-  @Override protected void onStart() { super.onStart(); Vigia.comecar(this); lerSozinha(); }
+  @Override protected void onStart() { super.onStart(); Vigia.comecar(this); lerSozinha(); if (pagina == RECENTES) lerRecentes(tipoRecente); }
 
   @Override protected void onDestroy() { largarChamada(); unregisterReceiver(instalador); fecharRecebedor(); if (aLer) Leitura.largar(); super.onDestroy(); }
 }

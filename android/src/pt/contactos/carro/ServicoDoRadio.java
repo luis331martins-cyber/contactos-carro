@@ -54,13 +54,18 @@ final class ServicoDoRadio {
   }
 
   /** O mesmo que tocar nas duas setas do ecrã de chamada: o rádio larga o som, e o iPhone passa-o para o Bluetooth do carro. Tocar outra vez desfaz. */
-  static boolean trocarSom() {
+  static boolean trocarSom() { return mandar(TROCAR_SOM); }
+
+  /** Só manda o som para fora do rádio; se já lá estiver, não faz nada. Serve quando não se sabe onde está. */
+  static boolean largarSom() { return mandar("request.bt.voice_to_phone"); }
+
+  private static boolean mandar(String pedido) {
     IBinder b = central();
     if (b == null) return false;
     Parcel p = Parcel.obtain();
     try {
       p.writeInterfaceToken(CENTRAL);
-      p.writeString(TROCAR_SOM); p.writeInt(0); p.writeInt(0); p.writeString(null); p.writeInt(0); p.writeInt(0);
+      p.writeString(pedido); p.writeInt(0); p.writeInt(0); p.writeString(null); p.writeInt(0); p.writeInt(0);
       return b.transact(6, p, null, IBinder.FLAG_ONEWAY);
     } catch (Exception e) { return false; }
     finally { p.recycle(); }

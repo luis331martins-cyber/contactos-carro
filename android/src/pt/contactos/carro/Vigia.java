@@ -38,7 +38,7 @@ public class Vigia extends Service {
   private final Handler h = new Handler(Looper.getMainLooper());
   private final StringBuilder diario = new StringBuilder();
   private BroadcastReceiver r;
-  private int estado, som, vezes, avisos;
+  private int estado, som, vezes, avisos, largou;
   private long inicio, pode, proxima, aviso;
   private boolean nossa, recebida, abriu, feito;
   private volatile String quem;
@@ -72,7 +72,7 @@ public class Vigia extends Service {
     if (e < ServicoDoRadio.A_CHAMAR) { if (havia) { nota("fim"); h.removeCallbacks(ver); Relatorio.nota(this, diario.toString()); h.removeCallbacks(enviar); h.postDelayed(enviar, 3000); }
       else Relatorio.nota(this, "estado " + e); return; }
     if (!havia) {
-      inicio = agora; pode = -1; proxima = 0; vezes = avisos = 0; abriu = feito = false; quem = null; recebida = e == ServicoDoRadio.A_RECEBER;
+      inicio = agora; pode = -1; proxima = 0; vezes = avisos = largou = 0; abriu = feito = false; quem = null; recebida = e == ServicoDoRadio.A_RECEBER;
       nossa = !recebida && pedida >= 0 && agora - pedida < 15000; pedida = -1;
       som = ServicoDoRadio.som();
       diario.setLength(0); diario.append(recebida ? "recebida" : nossa ? "feita no Alô" : "feita fora do Alô").append(", som ").append(som);
@@ -95,6 +95,8 @@ public class Vigia extends Service {
       // 0 desde o início pode ter sobrado da chamada anterior: dá tempo ao som para abrir
       if (s == ServicoDoRadio.NO_RADIO && (abriu || ha >= 1000)) trocar(agora);
       else if (nossa && !abriu && ha >= 2000) { trocar(agora); feito = true; }
+      // o rádio pode não avisar que o som abriu nele: pede-lhe que o largue, o que não faz mal se já estiver no carro
+      else if (!nossa && !abriu && largou < 2 && ha >= (largou == 0 ? 1000 : 3000)) { largou++; nota(ServicoDoRadio.largarSom() ? "pedi para largar o som" : "o rádio não deixou"); }
     }
     if (pode < 0 || !feito && agora - pode < 60000) h.postDelayed(this, PASSO);
   } };
